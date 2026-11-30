@@ -18,6 +18,9 @@ const stringified = { content: [{ type: 'tool_use', name: 'submit_page', input: 
   console.log('글만 온 뒤 다시 묻기:', r.code, r.calls, 'calls', r.body.result && r.body.result.questions.length, 'questions');
   r = await call({ image: IMG, scan: true }, [stringified]);
   console.log('문자열로 감싼 답:', r.code, JSON.stringify(r.body.result.questions[0]));
+  const key = { content: [{ type: 'tool_use', name: 'submit_key', input: { answers: JSON.stringify([{ no: '1번', answer: '④' }, { no: 24, answer: '-75' }, { no: '25', answer: '' }]) } }] };
+  r = await call({ image: IMG, key: true }, [key]);
+  console.log('정답표:', r.code, JSON.stringify(r.body.result && r.body.result.answers));
   r = await call({ image: IMG, scan: true }, [textOnly, textOnly]);
   console.log('두 번 모두 실패:', r.code, r.body.error, r.calls, 'calls');
 })();

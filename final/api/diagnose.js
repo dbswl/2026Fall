@@ -112,6 +112,26 @@ const SCAN_TOOL = {
   }
 };
 
+// 정답표 읽기: 빠른 정답표·해설지 사진에서 문항 번호와 정답을 모두 읽는다
+const KEY_SYSTEM = `당신은 학원 수학 강사를 돕는 도우미입니다. 시험의 정답표(빠른 정답 또는 해설지) 사진을 받습니다.
+사진에서 어둡게 칠한 '개인정보 가림' 영역은 무시하세요. 반드시 submit_key 도구로만 답하세요.
+- 사진에 있는 모든 문항의 번호와 최종 정답을 번호 순서대로 적습니다.
+- 객관식은 보기 기호를 그대로 씁니다 (예: "④"). 주관식은 최종 값만 씁니다 (예: "-6", "제1사분면", "x=3").
+- 해설지라면 풀이는 빼고 최종 답만 적습니다.
+- 읽기 어려운 답은 추측하지 말고 빼 둡니다.
+- 모든 값은 일반 텍스트로만 쓰고, 태그나 마크업을 넣지 마세요.`;
+const KEY_TOOL = {
+  name: 'submit_key',
+  description: '정답표에서 읽은 문항 번호와 정답 목록을 제출한다.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      answers: { type: 'array', items: { type: 'object', properties: { no: { type: 'string' }, answer: { type: 'string' } }, required: ['no', 'answer'] } }
+    },
+    required: ['answers']
+  }
+};
+
 function parseDataUrl(s) {
   const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/s.exec(s || '');
   return m ? { media_type: m[1], data: m[2] } : null;
@@ -162,11 +182,12 @@ module.exports = async function handler(req, res) {
   const img = parseDataUrl(body && body.image);
   const problem = String((body && body.problem) || '').slice(0, 2000);
   const scan = !!(body && body.scan);
+  const keyMode = !scan && !!(body && body.key);
   const qno = String((body && body.question_no) || '').replace(/[^0-9A-Za-z가-힣\-]/g, '').slice(0, 10);
   const answer = String((body && body.answer) || '').slice(0, 300);
   if (!img) return res.status(400).json({ error: 'bad_image' });
   if (img.data.length > 6_000_000) return res.status(413).json({ error: 'image_too_large' });
-  if (!problem && !qno && !scan) return res.status(400).json({ error: 'no_problem' });
+  if (!problem && !qno && !scan && !keyMode) return res.status(400).json({ error: 'no_problem' });
   const rg = body && body.region;
   const where = rg && [rg.x, rg.y, rg.w, rg.h].every(v => typeof v === 'number' && isFinite(v))
     ? `\n참고: 이 문항은 사진 전체를 0~1로 볼 때 대략 x=${rg.x.toFixed(2)}, y=${rg.y.toFixed(2)}, 너비 ${rg.w.toFixed(2)}, 높이 ${rg.h.toFixed(2)} 영역에 있습니다.` : '';
@@ -180,22 +201,23 @@ module.exports = async function handler(req, res) {
   const t0 = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 54000);
-  const tag = scan ? 'scan' : qno ? 'q' + qno : 'problem';
+  const tag = scan ? 'scan' : keyMode ? 'key' : qno ? 'q' + qno : 'problem';
   const callClaude = () => fetch('https://api.anthropic.com/v1/messages', {
     signal: ctrl.signal,
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: scan ? 4000 : 2500,
-      system: scan ? SCAN_SYSTEM : SYSTEM,
-      tools: [scan ? SCAN_TOOL : TOOL],
+      max_tokens: scan || keyMode ? 4000 : 2500,
+      system: scan ? SCAN_SYSTEM : keyMode ? KEY_SYSTEM : SYSTEM,
+      tools: [scan ? SCAN_TOOL : keyMode ? KEY_TOOL : TOOL],
       tool_choice: { type: 'auto' },
       messages: [{
         role: 'user',
         content: [
           { type: 'image', source: { type: 'base64', media_type: img.media_type, data: img.data } },
-          { type: 'text', text: scan ? `이 시험지 사진의 문항을 모두 찾아 submit_page 도구로 제출해 주세요.${answer ? '\n정답표: ' + answer : ''}` : userText }
+          { type: 'text', text: scan ? `이 시험지 사진의 문항을 모두 찾아 submit_page 도구로 제출해 주세요.${answer ? '\n정답표: ' + answer : ''}`
+            : keyMode ? '이 정답표 사진의 문항 번호와 정답을 모두 읽어 submit_key 도구로 제출해 주세요.' : userText }
         ]
       }]
     })
@@ -211,12 +233,13 @@ module.exports = async function handler(req, res) {
         const msg = (j && j.error && j.error.message) || `HTTP ${r.status}`;
         return res.status(502).json({ error: 'upstream', status: r.status, message: msg });
       }
-      const result = readResult(j, scan);
+      const result = readResult(j, scan ? 'scan' : keyMode ? 'key' : 'dx');
       const ok = scan ? result && Array.isArray(result.questions) && result.questions.length
-                      : result && (result.question_found === false || Array.isArray(result.transcribed_lines));
+               : keyMode ? result && Array.isArray(result.answers) && result.answers.length
+               : result && (result.question_found === false || Array.isArray(result.transcribed_lines));
       if (ok) {
         clearTimeout(timer);
-        if (!scan && result.question_found === false) return res.status(422).json({ error: 'question_not_found', message: `${qno}번 문항을 사진에서 찾지 못했습니다` });
+        if (!scan && !keyMode && result.question_found === false) return res.status(422).json({ error: 'question_not_found', message: `${qno}번 문항을 사진에서 찾지 못했습니다` });
         return res.status(200).json({ ok: true, model: j.model || MODEL, result, usage: j.usage || null });
       }
       console.log(`[diagnose] ${tag} unreadable answer:`, JSON.stringify(j.content || []).slice(0, 600));
@@ -250,8 +273,9 @@ function tidy(v) {
   if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = tidy(v[k]); return o; }
   return v;
 }
-function readResult(j, scan) {
-  const name = scan ? 'submit_page' : 'submit_diagnosis';
+function readResult(j, mode) {
+  const scan = mode === 'scan';
+  const name = scan ? 'submit_page' : mode === 'key' ? 'submit_key' : 'submit_diagnosis';
   const block = (j.content || []).find(b => b.type === 'tool_use' && b.name === name) || (j.content || []).find(b => b.type === 'tool_use');
   let result = block ? block.input : null;
   if (!result) {
@@ -263,6 +287,14 @@ function readResult(j, scan) {
   if (!result) return null;
   result = tidy(result);
   if (scan && !Array.isArray(result.questions) && Array.isArray(result)) result = { questions: result };
+  if (mode === 'key') {
+    if (!Array.isArray(result.answers) && Array.isArray(result)) result = { answers: result };
+    if (Array.isArray(result.answers)) {
+      result.answers = result.answers.filter(a => a && typeof a === 'object')
+        .map(a => ({ no: String(a.no == null ? '' : a.no).replace(/[^0-9]/g, ''), answer: String(a.answer == null ? '' : a.answer).trim() }))
+        .filter(a => a.no && a.answer);
+    }
+  }
   if (scan && Array.isArray(result.questions)) {
     // 위치는 region 객체나 x·y·w·h 어느 쪽으로 와도 받는다
     result.questions = result.questions.filter(q => q && typeof q === 'object').map(q => {

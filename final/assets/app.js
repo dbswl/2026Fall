@@ -223,11 +223,49 @@ function sheetSpec() {
   const d = new Date();
   const exam = (ui.dx.sheet.exam || '').trim() || `${d.getMonth() + 1}/${d.getDate()} 시험`;
   const nos = [...new Set((ui.dx.sheet.nos.match(/\d+/g) || []).map(n => String(+n)).filter(n => +n > 0 && +n < 200))];
-  const raw = (ui.dx.sheet.ans || '').trim();
-  const parts = raw ? raw.split(/[,，\/]|\s{2,}/).map(x => x.trim()).filter(Boolean) : [];
-  const key = {};
-  parts.forEach((x, k) => { const m = /^(\d+)\s*[:：=)]\s*(.+)$/.exec(x); if (m) key[String(+m[1])] = m[2].trim(); else if (nos[k]) key[nos[k]] = x; });
-  return { exam, nos, key, keyText: Object.entries(key).map(([n, a]) => n + ':' + a).join(', ') };
+  const key = parseKey(ui.dx.sheet.ans, nos);
+  return { exam, nos, key, keyText: keyToText(key) };
+}
+// 정답표 글: '1:④, 2:③, 3:−3, −5/2' 처럼 '번호:답'을 쉼표나 줄바꿈으로 구분 (답 안의 쉼표는 다음 '번호:'가 올 때까지 답으로 본다)
+function parseKey(raw, nos) {
+  const t = String(raw || '').trim(); const key = {};
+  if (!t) return key;
+  if (/\d+\s*[:：)]/.test(t)) {
+    t.split(/[,，;\s]\s*(?=\d+\s*[:：)])/).forEach(x => {
+      const m = /^\s*(\d+)\s*[:：)]\s*([\s\S]*?)[\s,，;]*$/.exec(x);
+      if (m && m[2].trim()) key[String(+m[1])] = m[2].trim();
+    });
+  } else {
+    t.split(/[,，;\/\n]|\s{2,}/).map(x => x.trim()).filter(Boolean).forEach((x, k) => { if (nos && nos[k]) key[nos[k]] = x; });
+  }
+  return key;
+}
+const keyToText = key => Object.keys(key).sort((a, b) => a - b).map(n => `${n}:${key[n]}`).join(', ');
+
+// 정답표 사진 읽기: 사진마다 개인정보를 가린 뒤 AI가 번호와 정답을 읽고, 이미 적힌 정답표에 합친다
+async function scanKey(files) {
+  const imgs = [...(files || [])].filter(f => /^image\//.test(f.type));
+  if (!imgs.length) return;
+  if (!aiOn()) { toast('정답표 사진 읽기는 AI가 연결되어 있을 때만 쓸 수 있어요'); return; }
+  ui.keyBusy = true; ui.keyNote = ''; renderDxForm();
+  const found = {}; let fail = 0;
+  for (const f of imgs) {
+    try {
+      const img = await readImage(f);
+      const a = window.Redact ? Redact.analyze(img) : { rot: 0, masks: [] };
+      const photo = window.Redact ? Redact.render(img, a.rot, a.masks, 1600, 0.86) : resize(img, 1600, 0.86);
+      const { r, j } = await postDiagnose({ image: photo, key: true });
+      if (r.ok && j.result && Array.isArray(j.result.answers)) j.result.answers.forEach(x => { const v = clip(x.answer, 40); if (x.no && v) found[String(+x.no)] = v; });
+      else fail++;
+    } catch (e) { fail++; }
+  }
+  const n = Object.keys(found).length;
+  if (n) ui.dx.sheet.ans = keyToText(Object.assign(parseKey(ui.dx.sheet.ans, []), found));
+  ui.keyBusy = false;
+  ui.keyNote = n ? `정답 ${n}개를 읽었어요. 틀린 곳이 있으면 아래에서 고쳐 주세요.` + (fail ? ` (${fail}장은 읽지 못했어요)` : '')
+    : '정답표를 읽지 못했어요. 다시 찍거나 직접 입력해 주세요.';
+  ui.keyOk = n > 0;
+  renderDxForm();
 }
 function clip(v, n) { return String(v || '').split(/<\/?(?:parameter|invoke)\b|<\/[a-z_]+>/i)[0].replace(/<\/?[a-zA-Z_][\w-]*(?:\s+[\w-]+="[^"]*")*\s*\/?>/g, '').trim().slice(0, n); }  // AI 답에 섞인 태그 조각 잘라 내기
 function padBox(g, p) {
@@ -633,7 +671,8 @@ function renderDxForm() {
     `<option value="__new"${ui.dx.s === '__new' ? ' selected' : ''}>+ 새 학생</option>`;
   const waiting = ui.queue.filter(it => it.status === 'wait' || it.status === 'err').length;
   const qn = ui.queue.length;
-  const opened = sh.exam || sh.ans || sh.nos;
+  const opened = sh.exam || sh.ans || sh.nos || ui.keyManual;
+  const keyN = Object.keys(parseKey(sh.ans, [])).length;
   $('dxForm').innerHTML = `
     <div><h2>시험지 진단</h2><p class="muted small">채점한 시험지를 쪽마다 찍어 올리면, 문항을 찾아 문제 유형을 판단하고 틀린 문항의 풀이를 진단합니다.</p></div>
     ${codeBox()}
@@ -648,9 +687,17 @@ function renderDxForm() {
       </label>
       <label class="toggle"><input type="checkbox" id="redact"${ui.redact ? ' checked' : ''}> 개인정보 가리기</label>
     </div>
-    <details class="opt"${opened ? ' open' : ''}><summary>선택 사항: 시험 이름 · 정답표 · 특정 문항만</summary>
+    <details class="opt"${opened || ui.keyBusy ? ' open' : ''}><summary>선택 사항: 시험 이름 · 정답표 · 특정 문항만${keyN ? ` <span class="hid">· 정답 ${keyN}개</span>` : ''}</summary>
       <input type="text" id="sexam" placeholder="시험 이름 (비우면 오늘 날짜)" value="${esc(sh.exam)}">
-      <input type="text" id="sans" placeholder="정답표 (예: 9:③, 12:⑤) · 비우면 AI가 직접 풀어 채점" value="${esc(sh.ans)}">
+      <div class="keybox">
+        <div class="keyhead"><b>정답표</b><span class="small muted">없으면 AI가 직접 풀어 채점합니다</span></div>
+        <div class="keybtns">
+          <label class="btn ghost sm${ui.keyBusy ? ' dis' : ''}">사진으로 올리기<input type="file" id="keyFile" accept="image/*" multiple hidden${ui.keyBusy ? ' disabled' : ''}></label>
+          <button class="btn ghost sm" data-act="keymanual" type="button"${ui.keyBusy ? ' disabled' : ''}>직접 입력</button>
+        </div>
+        ${ui.keyBusy ? '<p class="small keynote"><span class="spin"></span>정답표를 읽는 중…</p>' : ui.keyNote ? `<p class="small keynote ${ui.keyOk ? 'hid' : 'low'}">${esc(ui.keyNote)}</p>` : ''}
+        ${sh.ans || ui.keyManual ? `<textarea id="sans" rows="3" placeholder="예: 1:④, 2:③, 21:40, 22:제1사분면">${esc(sh.ans)}</textarea>` : ''}
+      </div>
       <input type="text" id="snos" placeholder="이 번호만 진단 (예: 9, 12) · 비우면 모든 문항" value="${esc(sh.nos)}" inputmode="numeric">
     </details>
     ${qn ? queueHtml() : ''}
@@ -1224,6 +1271,7 @@ document.addEventListener('click', e => {
   if (act === 'code') { submitCode($('code').value); return; }
   if (act === 'print') { window.print(); return; }
   if (act === 'share') { openShare(); return; }
+  if (act === 'keymanual') { ui.keyManual = true; renderDxForm(); const t2 = $('sans'); if (t2) t2.focus(); return; }
   if (t.dataset.rec !== undefined) {
     const r = recById(t.dataset.rec);
     if (r && !ui.showAll && !(r.conf < LOW && !r.confirmed)) { ui.showAll = true; render(); }
@@ -1251,6 +1299,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'qsel') { ui.dx.qid = ['new', 'sheet'].includes(e.target.value) ? e.target.value : +e.target.value; renderDxForm(); return; }
   if (e.target.id === 'ssel') { ui.dx.s = e.target.value; renderDxForm(); return; }
   if (e.target.id === 'file') { takeFiles(e.target.files); e.target.value = ''; return; }
+  if (e.target.id === 'keyFile') { const fs = [...e.target.files]; e.target.value = ''; scanKey(fs); return; }
   if (e.target.id === 'redact') { ui.redact = e.target.checked; lsSet(STORE + '.redact', ui.redact ? '1' : '0'); renderDxForm(); return; }
   if (e.target.dataset.itemS) { const it = ui.queue.find(x => x.id === e.target.dataset.itemS); if (it) { group(it).forEach(x => { if (!x.saved) { x.s = e.target.value; if (x.cur) x.cur.rec.s = x.s; } }); renderDx(); } return; }
   if (e.target.dataset.act === 'cause') { const it = selItem(); if (it && it.cur) { it.cur.rec.cause = e.target.value; renderDxOut(); renderDxForm(); } return; }

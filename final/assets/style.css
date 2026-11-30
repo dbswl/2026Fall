@@ -262,26 +262,7 @@ details.opt summary{cursor:pointer;color:var(--muted)} details.opt[open]{display
 .qwho{font-size:.88rem}
 /* 처방전 공유 */
 dialog.share{max-width:min(560px,96vw)}
-.shlist{margin:6px 0 10px;padding-left:18px;color:var(--muted)} .shlist li{margin:2px 0}
 dialog.share textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);resize:vertical}
-#shLink{width:100%;font-size:.8rem;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--muted);margin-top:8px}
-/* 공유받은 처방전 페이지 */
-.rxwrap{max-width:760px}
-.rxpage header.rxhead{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:10px;padding:6px 0 14px;text-align:left}
-.rxhead .btn{padding:6px 12px;font-size:.85rem}
-.rxpage main{display:flex;flex-direction:column;gap:14px}
-.rxsum h1{font-size:1.35rem;margin:0 0 2px}
-.rxmsg{border-left:3px solid var(--accent);padding:8px 12px;background:var(--soft);border-radius:0 8px 8px 0;font-size:.92rem}
-.rxitem{display:flex;flex-direction:column;gap:10px}
-.rxq{display:flex;align-items:center;gap:10px} .rxq>div{flex:1;min-width:0}
-.rxno{flex:none;font-weight:700;font-size:.85rem;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:3px 10px}
-.rxitem .prob{font-size:.92rem;background:var(--soft);border-radius:8px;padding:10px 12px;white-space:normal}
-.rxwhy,.rxfix{font-size:.92rem} .rxfix b{color:var(--ok)} .rxwhy b{color:var(--wrong)}
-@media print{
-  .rxpage #printBtn{display:none!important}
-  .rxpage .card{border:1px solid #ccc;padding:12px;break-inside:avoid}
-  .rxpage .foot{display:block!important}
-}
 /* 선생님 한마디 추천 문구 */
 .sugs{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
 .sug{display:flex;align-items:flex-start;gap:8px;text-align:left;font:inherit;font-size:.86rem;line-height:1.45;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
@@ -312,7 +293,44 @@ dialog.share textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid 
 details.tbl summary{cursor:pointer;color:var(--accent);font-size:.86rem;margin-top:6px}
 .gtable td,.gtable th{text-align:center;padding:4px 8px}
 .gtitle{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:space-between;align-items:center}
-.homes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
-.home{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
-.home p{margin:0} .okc{color:var(--ok)}
-@media print{.rxpage .chart svg{max-width:100%}}
+/* 오답 처방전 (학생 프린트물) */
+.rxopts{display:flex;flex-direction:column;gap:10px;margin:6px 0 4px}
+.wsframe{background:var(--soft);border-radius:10px;padding:14px;overflow:auto;max-height:80vh}
+.ws{background:#fff;color:#18212d;max-width:720px;margin:0 auto;padding:28px 30px;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.08);font-size:14px;line-height:1.55}
+.ws .tag{color:#fff!important}
+.ws-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:2px solid #18212d;padding-bottom:8px;margin-bottom:12px;flex-wrap:wrap}
+.ws-title{font-size:20px} .ws-meta{font-size:12px;color:#5b6778}
+.ws-msg{border-left:3px solid #2a4a86;background:#f3f5f9;padding:8px 12px;margin-bottom:10px;font-size:13.5px}
+.ws-goal{font-size:13.5px;margin-bottom:14px} .ws-goal b,.ws-msg b{margin-right:6px}
+.ws-q{border:1px solid #cfd6e0;border-radius:8px;padding:12px 14px;margin-bottom:12px;break-inside:avoid;page-break-inside:avoid}
+.ws-qh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ws-no{font-weight:700;background:#18212d;color:#fff;border-radius:999px;padding:1px 10px;font-size:12.5px}
+.ws-topic{font-weight:700;flex:1} .ws-cause .tag{font-size:11px}
+.ws-prev{font-size:12px;color:#5b6778;background:#f6f7f9;border-radius:6px;padding:4px 8px;margin-bottom:8px}
+.ws-wrong{color:#c0392b;text-decoration:line-through;text-decoration-thickness:1px} .ws-right{color:#2f7d57;font-weight:700}
+.ws-prob{font-size:15px;font-weight:500;margin-bottom:6px}
+.ws-space{display:flex;flex-direction:column} .ws-space i{display:block;height:30px;border-bottom:1px dashed #c9d1dc}
+.ws-tip{font-size:12.5px;color:#2f7d57;margin-top:8px}
+.ws-key{border-top:1px dashed #9aa3ad;margin-top:18px;padding-top:10px;font-size:13px}
+.ws-keyh{font-weight:700;margin-bottom:4px} .ws-key ol{margin:0;padding-left:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 18px}
+details.tdx{margin-top:12px} details.tdx summary{cursor:pointer;color:var(--accent);font-size:.9rem}
+#printArea{display:none}
+@media print{
+  @page{size:A4;margin:12mm}
+  body.print-ws>*:not(#printArea){display:none!important}
+  body.print-ws #printArea{display:block!important}
+  body.print-ws{background:#fff!important}
+  #printArea .ws{box-shadow:none;max-width:none;padding:0;border-radius:0;page-break-after:always;break-after:page}
+  #printArea .ws:last-child{page-break-after:auto;break-after:auto}
+  #printArea .ws-key{break-before:page;page-break-before:always;border-top:0}
+  #printArea .tag{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea .ws-no{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+/* 학부모용 PDF 창 */
+dialog.parent{max-width:min(980px,96vw)}
+.pa-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin:8px 0}
+.pa-prev{background:var(--soft);border-radius:8px;padding:10px;text-align:center}
+.pa-prev img{width:100%;max-height:62vh;object-fit:contain;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+.pa-prev img:not([src]){display:none}
+.pa-side{display:flex;flex-direction:column;gap:10px} .pa-side textarea{width:100%;font:inherit;font-size:.88rem;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);resize:vertical}
+@media (max-width:720px){.pa-grid{grid-template-columns:1fr} .pa-prev img{max-height:46vh}}

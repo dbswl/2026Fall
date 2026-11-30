@@ -961,10 +961,13 @@ function renderBrief() {
 function renderStu() {
   if (!S.students.includes(ui.stu)) ui.stu = S.students[0];
   const s = ui.stu, st = sStat(s);
+  ui.rx = ui.rx || { ans: true, msg: {} };
   const chips = S.students.map(x => `<button class="chip" aria-pressed="${x === s}" data-stu="${esc(x)}">${esc(x)}</button>`).join('');
-  const items = [...st.rs].sort((a, b) => String(a.q).localeCompare(String(b.q), undefined, { numeric: true })).map(r => {
-    const q = qOf(r.q) || { id: r.q, topic: '', text: '', ans: '-', unit: 0, sim: { text: '-', ans: '-' } };
-    const sim = r.sim || q.sim;
+  const withWrong = S.students.filter(x => sStat(x).rs.length);
+  const sugs = suggestFor(s);
+  const msg = ui.rx.msg[s] || '';
+  const teacher = [...st.rs].sort((a, b) => String(a.q).localeCompare(String(b.q), undefined, { numeric: true })).map(r => {
+    const q = qOf(r.q) || { id: r.q, topic: '', text: '', ans: '-', unit: 0 };
     return `<div class="item">
       <div class="side">
         <div><b>${qPre(q)}${esc(q.topic)}</b> <span class="small muted">${unitLabel(q)}</span> ${srcTag(r)}</div>
@@ -976,75 +979,80 @@ function renderStu() {
         <div>${causeTag(r.cause)} ${statusTxt(r)}</div>
         <div class="small">${esc(r.why)}</div>
         ${r.photo ? `<div class="photo" data-zoom="${r.id}" style="max-width:220px"><img src="${r.photo}" alt="학생 풀이 사진"></div>` : ''}
-        <div class="note small"><b>처방 문제</b> <span class="muted">같은 유형의 연습 문제</span><br>${sim.text}<details><summary>정답 보기</summary>${esc(sim.ans)}</details></div>
       </div></div>`;
   }).join('');
-  const focus = st.top.length ? st.top.map(k => `${D.causes[k].name}(${st.by[k]}문항)`).join(' · ') : '';
-  const scoreTxt = st.score == null ? '채점한 문항 없음' : `${st.score}점 (채점 ${st.graded}문항)`;
   $('p-stu').innerHTML = `
     <div class="chips" role="group" aria-label="학생 선택">${chips}</div>
     <div class="card">
-      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center">
-        <div><h2>${esc(s)} 오답 처방전</h2><p class="muted small num">${esc(S.name)} · ${scoreTxt} · 오답 ${st.rs.length}문항${st.rs.length ? ' · ' + CK.filter(k => st.by[k] > 0).map(k => D.causes[k].short + ' ' + st.by[k]).join(', ') : ''}</p></div>
-        ${st.rs.length ? '<div class="actions"><button class="btn" data-act="share">학생에게 보내기</button><button class="btn ghost" data-act="print">인쇄하기</button></div>' : ''}
+      <div class="gtitle"><div><h2>${esc(s)} 오답 처방전</h2><p class="muted small">학생에게 나눠 줄 프린트물입니다. 틀린 문제와 같은 유형의 처방 문제를 풀고, 지난번에 어디서 왜 틀렸는지는 한 줄로 짚어 줍니다.</p></div>
+        ${withWrong.length > 1 ? `<button class="btn ghost" data-act="printAll" type="button">반 전체 인쇄 (${withWrong.length}명)</button>` : ''}</div>
+      ${st.rs.length ? `
+      <div class="rxopts">
+        <div class="field"><label for="rxMsg">선생님 한마디 <span class="muted">(선택, 처방전 맨 위에 들어갑니다)</span></label>
+          ${sugs.length ? `<div class="sugs" role="group" aria-label="추천 문구">${sugs.map(x => `<button class="sug" type="button" data-rxsug="${esc(x.t)}" aria-pressed="${x.t === msg}">${causeTag(x.k)}<span>${esc(x.t)}</span></button>`).join('')}</div>` : ''}
+          <textarea id="rxMsg" rows="2" maxlength="200" placeholder="추천 문구를 누르거나 직접 적어 주세요">${esc(msg)}</textarea></div>
+        <label class="toggle"><input type="checkbox" id="rxAns"${ui.rx.ans ? ' checked' : ''}><span>정답을 마지막 쪽에 따로 인쇄</span></label>
+        <div class="actions"><button class="btn" data-act="print" type="button">처방전 인쇄</button></div>
       </div>
-      ${st.rs.length ? `<div class="note"><b>가장 먼저 고칠 것</b><br>${focus}. ${st.top.map(k => D.causes[k].tip).join(' ')}</div>
-      <div style="display:flex;flex-direction:column;gap:12px">${items}</div>` : st.graded ? `<p>틀린 문항이 없습니다.</p>` : `<p class="muted">아직 진단한 시험지가 없습니다.</p>`}
+      <div class="wsframe" aria-label="인쇄 미리 보기">${wsHtml(s)}</div>
+      <details class="tdx"><summary>선생님용 진단 내용 보기 (${st.rs.length}문항)</summary><div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">${teacher}</div></details>`
+      : st.graded ? `<p>틀린 문항이 없습니다. 처방전이 필요 없어요.</p>` : `<p class="muted">아직 진단한 시험지가 없습니다.</p>`}
     </div>`;
 }
 
-// ---------- 처방전 공유 ----------
-// 처방전 내용을 링크 안에 담아 보낸다 (서버에 저장하지 않음). 풀이 사진과 점수는 담지 않는다.
+// ---------- 오답 처방전 (학생 프린트물) ----------
+// 처방 문제(같은 유형의 새 문제)를 풀게 하는 것이 중심. 지난번 틀린 곳은 한 줄로만 짚는다.
 const cut = (v, n) => { const t = String(v == null ? '' : v).trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
-function rxPayload(s, hide, msg) {
-  const st = sStat(s);
-  const d = new Date();
-  const it = [...st.rs].sort((a, b) => String(a.q).localeCompare(String(b.q), undefined, { numeric: true })).map(r => {
-    const q = qOf(r.q) || { id: r.q, topic: '', text: '', ans: '-', unit: 0 };
-    const sim = r.sim || q.sim || {};
-    let prob = plain(q.text || ''); if (/번 문항$/.test(prob)) prob = '';
-    return { q: q.unit ? q.id + '번' : q.sheet ? q.no + '번' : '', tp: cut(q.topic, 40), x: q.sheet ? cut(q.exam, 30) : '',
-      p: cut(prob, 400), g: cut(r.given, 40), a: cut(q.ans, 40), w: (r.work || []).slice(0, 12).map(l => cut(l, 80)),
-      e: r.err == null ? -1 : r.err, s: r.stop ? 1 : 0, f: cut(r.fix, 80), k: r.cause, y: cut(r.why, 200),
-      sp: cut(plain(sim.text || ''), 300), sa: cut(sim.ans, 60) };
-  });
-  return { v: 1, n: hide ? '' : s, d: `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, m: cut(msg, 300), it };
-}
-// 성장 차트 (학부모용): 달마다 묶은 숫자만 담는다. 문제·풀이·사진은 담지 않는다
-function grPayload(s, hide, msg) {
-  const d = new Date();
-  return { v: 1, t: 'g', n: hide ? '' : s, d: `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, m: cut(msg, 300),
-    mo: growth(s).map(x => ({ m: x.m, n: x.n, ok: x.ok, by: x.by })) };
-}
-async function shareLink() {
-  const sh = ui.share;
-  const gr = sh.kind === 'gr';
-  const code = await RxCodec.encode(gr ? grPayload(sh.s, sh.hide, sh.msg) : rxPayload(sh.s, sh.hide, sh.msg));
-  return new URL(gr ? 'gr.html' : 'rx.html', location.href).href.split('#')[0] + '#' + code;
-}
-// 학부모에게 전할 한마디 추천: 줄어든 실수는 칭찬, 이번 달 가장 많은 실수는 가정에서 도울 방법
-const PARENT_SUGGEST = {
-  C: ['배운 개념을 다지는 중입니다. 오늘 배운 내용을 집에서 한 번씩 설명해 보게 해 주세요.', '개념 이해가 조금 더 필요합니다. 수업에서 복습 문제를 함께 챙기겠습니다.'],
-  K: ['풀이 방법은 잘 알고 있습니다. 검산하는 습관만 잡히면 점수가 더 오를 거예요.', '계산 실수가 아직 남아 있습니다. 숙제 끝에 답을 다시 확인하는지 봐 주세요.'],
-  R: ['문제를 끝까지 꼼꼼히 읽는 연습을 하고 있습니다. 집에서도 구하는 것에 밑줄 긋기를 챙겨 주세요.', '아는 문제를 물음을 잘못 읽어 놓치는 경우가 있습니다. 문제를 소리 내어 읽게 하면 도움이 됩니다.'],
-  S: ['식 세우기를 연습하고 있습니다. 어떻게 풀 생각인지 먼저 말해 보게 하면 도움이 됩니다.', '풀이 순서를 정하는 데서 자주 막힙니다. 수업에서 풀이 계획 세우기를 함께 연습하겠습니다.']
+const STUDENT_TIP = {
+  C: '정의나 규칙을 한 문장으로 먼저 써 보고 풀어요.',
+  K: '한 줄씩 나눠 쓰고 음수에는 괄호! 다 풀면 검산해요.',
+  R: '구하는 것에 밑줄을 긋고, 답을 쓰기 전에 물음을 다시 읽어요.',
+  S: '① 구할 것 ② 쓸 식 ③ 계산 순서를 먼저 적고 시작해요.'
 };
-function parentSuggest(s) {
-  const G = growth(s); if (!G.length) return [];
-  const cur = G[G.length - 1], first = G[0], out = [];
-  const per = (x, k) => x.n ? x.by[k] / x.n : 0;
-  const down = G.length > 1 ? CK.map(k => ({ k, d: per(cur, k) - per(first, k) })).filter(x => x.d < -0.01).sort((a, b) => a.d - b.d)[0] : null;
-  if (down) out.push({ k: down.k, t: `${monLabel(first.m)}보다 ${GrowChart.josa(D.causes[down.k].name, '이가')} 눈에 띄게 줄었습니다. 가정에서도 많이 칭찬해 주세요.` });
-  const topK = CK.filter(k => cur.by[k]).sort((a, b) => cur.by[b] - cur.by[a])[0];
-  if (topK) PARENT_SUGGEST[topK].forEach(t => { if (out.length < 3) out.push({ k: topK, t }); });
-  return out;
+function wsHtml(s) {
+  const st = sStat(s); if (!st.rs.length) return '';
+  const d = new Date();
+  const msg = (ui.rx && ui.rx.msg[s]) || '';
+  const items = [...st.rs].sort((a, b) => String(a.q).localeCompare(String(b.q), undefined, { numeric: true })).map(r => {
+    const q = qOf(r.q) || { id: r.q, topic: '', ans: '-', unit: 0 };
+    const sim = r.sim || q.sim || { text: '', ans: '' };
+    const wrong = r.err != null && r.work && r.work[r.err] ? r.work[r.err] : '';
+    const where = wrong ? `<span class="ws-wrong">${esc(cut(wrong, 40))}</span>${r.fix ? ` → <span class="ws-right">${esc(cut(r.fix, 40))}</span>` : ''}` : esc(cut(r.why, 60));
+    return { q, sim, r, where };
+  });
+  const top = st.top.length ? st.top[0] : null;
+  return `<article class="ws">
+    <div class="ws-h"><div class="ws-title"><b>${esc(s)}</b> 오답 처방전</div><div class="ws-meta">${esc(S.name)} · ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}</div></div>
+    ${msg ? `<div class="ws-msg"><b>선생님 한마디</b> ${esc(msg)}</div>` : ''}
+    ${top ? `<div class="ws-goal"><b>이번 처방의 목표</b> ${esc(D.causes[top].name)} 줄이기 — ${STUDENT_TIP[top]}</div>` : ''}
+    ${items.map((x, i) => `<section class="ws-q">
+      <div class="ws-qh"><span class="ws-no">처방 ${i + 1}</span><span class="ws-topic">${esc(x.q.topic || '')}</span><span class="ws-cause">${causeTag(x.r.cause)}</span></div>
+      <div class="ws-prev">지난번 ${esc(qNo(x.q))}에서 틀린 곳: ${x.where}</div>
+      <div class="ws-prob">${x.sim.text && x.sim.text !== '-' ? x.sim.text : esc(plain(x.q.text || ''))}</div>
+      <div class="ws-space" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
+      <div class="ws-tip">✓ ${STUDENT_TIP[x.r.cause] || ''}</div>
+    </section>`).join('')}
+    ${ui.rx && ui.rx.ans ? `<section class="ws-key"><div class="ws-keyh">정답 <span class="muted">(선생님이 잘라서 나중에 주세요)</span></div>
+      <ol>${items.map((x, i) => `<li><b>처방 ${i + 1}</b> ${esc(x.sim.ans || '-')}</li>`).join('')}</ol></section>` : ''}
+  </article>`;
 }
-// 선생님 한마디 추천: 그 학생에게 가장 많은 실수 유형에 맞춘 문구
+// 인쇄: 처방전만 담은 영역을 만들어 인쇄하고 지운다
+function printWs(list) {
+  let area = $('printArea');
+  if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
+  area.innerHTML = list.map(wsHtml).join('');
+  document.body.classList.add('print-ws');
+  const done = () => { document.body.classList.remove('print-ws'); area.innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+  setTimeout(() => { if (!window.matchMedia('print').matches) done(); }, 1500);
+}
+// 선생님 한마디 추천 (학생에게): 그 학생에게 가장 많은 실수 유형에 맞춘 문구
 const SUGGEST = {
-  C: ['틀린 개념을 한 문장으로 정리해 오기. 다음 시간에 같이 확인해요.', '개념만 다시 잡으면 금방 풀 수 있는 문제예요. 연습 문제부터 천천히 풀어 봐요.'],
+  C: ['틀린 개념을 한 문장으로 정리해 오기. 다음 시간에 같이 확인해요.', '개념만 다시 잡으면 금방 풀 수 있는 문제예요. 처방 문제부터 천천히 풀어 봐요.'],
   K: ['풀이는 맞게 시작했어요. 한 줄씩 검산하는 습관만 들이면 돼요.', '계산 실수만 줄이면 점수가 바로 올라요. 음수에는 괄호 꼭 치기!'],
   R: ['아는 문제를 물음을 잘못 읽어 놓쳤어요. 구하는 것에 밑줄 긋기!', '답을 쓰기 전에 문제를 한 번 더 읽는 습관을 들여 봐요.'],
-  S: ['식 세우기가 어려웠어요. 구할 것부터 적고 시작해 봐요.', '풀이 순서를 먼저 적어 보면 훨씬 쉬워져요. 연습 문제로 한 번 더 해 봐요.']
+  S: ['식 세우기가 어려웠어요. 구할 것부터 적고 시작해 봐요.', '풀이 순서를 먼저 적어 보면 훨씬 쉬워져요. 처방 문제로 한 번 더 해 봐요.']
 };
 function suggestFor(s) {
   const st = sStat(s);
@@ -1053,60 +1061,267 @@ function suggestFor(s) {
   for (let i = 0; out.length < 3 && i < 2; i++) keys.forEach(k => { if (out.length < 3 && SUGGEST[k] && SUGGEST[k][i]) out.push({ k, t: SUGGEST[k][i] }); });
   return out;
 }
-function openShare(kind) {
-  const gr = kind === 'gr';
-  const s = gr ? ui.growS : ui.stu; if (!s || !window.RxCodec) return;
-  const n = sStat(s).rs.length, G = gr ? growth(s) : null;
-  if (gr ? !G.length : !n) return;
-  let dlg = $('shareDlg');
-  if (!dlg) {
-    dlg = document.createElement('dialog'); dlg.id = 'shareDlg'; dlg.className = 'redact share'; document.body.appendChild(dlg);
-    dlg.addEventListener('input', e => {
-      if (e.target.id === 'shMsg') { ui.share.msg = e.target.value; ui.share.url = ''; }
+
+// ---------- 학부모용 성장 차트 PDF (문자로 보내기) ----------
+// 한 장짜리 A4 그림을 캔버스에 그려 JPEG로 만들고, 그 그림 한 장을 담은 PDF를 직접 만든다 (외부 라이브러리 없음).
+const PARENT_CAUSE = {
+  C: { what: '배운 개념이나 규칙을 아직 정확히 이해하지 못해 틀린 경우', home: '오늘 배운 내용을 아이가 직접 설명해 보게 해 주세요.' },
+  K: { what: '풀이 방법은 알지만 계산 과정에서 틀린 경우', home: '숙제를 마친 뒤 답을 다시 검산하는지 봐 주시고, 검산하는 습관을 칭찬해 주세요.' },
+  R: { what: '문제를 잘못 읽어 묻는 것과 다른 것을 구한 경우', home: '문제를 소리 내어 읽거나, 구하는 것에 밑줄을 긋고 풀게 해 주세요.' },
+  S: { what: '식을 세우거나 풀이 순서를 정하는 데서 막힌 경우', home: '풀기 전에 어떻게 풀 생각인지 먼저 말로 설명해 보게 해 주세요.' }
+};
+const PARENT_SUGGEST = {
+  C: ['배운 개념을 다지는 중입니다. 오늘 배운 내용을 집에서 한 번씩 설명해 보게 해 주세요.', '개념 이해가 조금 더 필요합니다. 수업에서 복습 문제를 함께 챙기겠습니다.'],
+  K: ['풀이 방법은 잘 알고 있습니다. 검산하는 습관만 잡히면 점수가 더 오를 거예요.', '계산 실수가 아직 남아 있습니다. 숙제 끝에 답을 다시 확인하는지 봐 주세요.'],
+  R: ['문제를 끝까지 꼼꼼히 읽는 연습을 하고 있습니다. 집에서도 구하는 것에 밑줄 긋기를 챙겨 주세요.', '아는 문제를 물음을 잘못 읽어 놓치는 경우가 있습니다. 문제를 소리 내어 읽게 하면 도움이 됩니다.'],
+  S: ['식 세우기를 연습하고 있습니다. 어떻게 풀 생각인지 먼저 말해 보게 하면 도움이 됩니다.', '풀이 순서를 정하는 데서 자주 막힙니다. 수업에서 풀이 계획 세우기를 함께 연습하겠습니다.']
+};
+function growFacts(G) {
+  const cur = G[G.length - 1], prev = G.length > 1 ? G[G.length - 2] : null, first = G[0];
+  const per = (x, k) => x.n ? x.by[k] / x.n : 0;
+  const down = G.length > 1 ? CK.map(k => ({ k, d: per(cur, k) - per(first, k) })).filter(x => x.d < -0.01).sort((a, b) => a.d - b.d)[0] : null;
+  const topK = CK.filter(k => cur.by[k]).sort((a, b) => cur.by[b] - cur.by[a])[0] || null;
+  const dRate = prev ? Math.round((cur.rate - prev.rate) * 100) : null;
+  return { cur, prev, first, down, topK, dRate };
+}
+function parentSuggest(s) {
+  const G = growth(s); if (!G.length) return [];
+  const f = growFacts(G), out = [];
+  if (f.down) out.push({ k: f.down.k, t: `${monLabel(f.first.m)}보다 ${GrowChart.josa(D.causes[f.down.k].name, '이가')} 눈에 띄게 줄었습니다. 가정에서도 많이 칭찬해 주세요.` });
+  if (f.topK) PARENT_SUGGEST[f.topK].forEach(t => { if (out.length < 3) out.push({ k: f.topK, t }); });
+  return out;
+}
+function parentSay(G) {
+  const f = growFacts(G);
+  let say = G.length > 1
+    ? `${monLabel(f.first.m)}에는 맞힌 문항이 ${pct(f.first.rate)}%였는데, ${monLabel(f.cur.m)}에는 ${pct(f.cur.rate)}%${f.cur.rate >= f.first.rate ? '로 올랐습니다' : '입니다'}.`
+    : `${monLabel(f.cur.m)}에 채점한 ${f.cur.n}문항 중 ${f.cur.ok}문항을 맞혔습니다.`;
+  if (f.down) say += ` 특히 ${GrowChart.josa(D.causes[f.down.k].name, '이가')} ${f.first.by[f.down.k]}건에서 ${f.cur.by[f.down.k]}건으로 줄었습니다.`;
+  if (f.topK) say += ` 지금은 ${GrowChart.josa(D.causes[f.topK].name, '을를')} 줄이는 데 집중하고 있습니다.`;
+  return say;
+}
+function smsText(s, G) {
+  const f = growFacts(G);
+  return `[${S.name}] ${s} 학부모님, 안녕하세요. ${monLabel(f.cur.m)} 학습 성장 차트를 보내 드립니다.\n${parentSay(G)}\n자세한 내용과 가정에서 도와주실 방법은 첨부한 PDF에 정리했습니다. 궁금하신 점은 편하게 연락 주세요.`;
+}
+// 캔버스에 글을 폭에 맞춰 줄바꿈해 쓴다 (한국어는 글자 단위로)
+function wrapText(g, text, x, y, w, lh, maxLines) {
+  const words = String(text).split(/(\s+)/); let line = '', n = 0;
+  const out = [];
+  for (const wd of words) {
+    const t = line + wd;
+    if (g.measureText(t).width > w && line.trim()) {
+      if (g.measureText(wd).width > w) { for (const ch of wd) { if (g.measureText(line + ch).width > w) { out.push(line); line = ch; } else line += ch; } continue; }
+      out.push(line); line = wd.trimStart();
+    } else line = t;
+  }
+  if (line.trim()) out.push(line);
+  out.slice(0, maxLines || 99).forEach((l, i) => { g.fillText(l.trim(), x, y + i * lh); n++; });
+  return y + n * lh;
+}
+const svgImg = svg => new Promise((res, rej) => {
+  const c = svg.cloneNode(true);
+  c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  c.setAttribute('font-family', '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif');
+  const img = new Image(); img.onload = () => res(img); img.onerror = rej;
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
+});
+async function parentCanvas(s, msg) {
+  const G = growth(s); const f = growFacts(G);
+  const W = 1240, H = 1754, P = 80;                    // A4, 150dpi
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const font = (sz, wt) => `${wt || 400} ${sz}px "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif`;
+  const C = { ink: '#18212d', muted: '#5b6778', line: '#dde2ea', soft: '#eef1f6', accent: '#2a4a86', ok: '#2f7d57', wrong: '#c0392b', cC: '#3f6bc9', cK: '#b8741a', cR: '#8250c4', cS: '#0a9c86' };
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  // 머리
+  g.fillStyle = C.accent; g.fillRect(0, 0, W, 10);
+  g.fillStyle = C.muted; g.font = font(22, 500); g.fillText('한 줄 진단 · 월간 학습 성장 차트', P, 66);
+  g.fillStyle = C.ink; g.font = font(46, 700); g.fillText(`${s} 학습 성장 차트`, P, 126);
+  g.fillStyle = C.muted; g.font = font(24); const d = new Date();
+  g.fillText(`${S.name} · ${G.length > 1 ? monLabel(G[0].m) + '~' + monLabel(f.cur.m) : monLabel(f.cur.m)} · ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} 발행`, P, 166);
+  let y = 200;
+  // 선생님 한마디
+  if (msg) {
+    g.font = font(24); const lines = Math.min(3, Math.ceil(g.measureText(msg).width / (W - 2 * P - 60)) + 1);
+    const h = 60 + lines * 36;
+    g.fillStyle = C.soft; g.fillRect(P, y, W - 2 * P, h); g.fillStyle = C.accent; g.fillRect(P, y, 6, h);
+    g.fillStyle = C.ink; g.font = font(24, 700); g.fillText('선생님 한마디', P + 30, y + 42);
+    g.font = font(24); wrapText(g, msg, P + 30, y + 82, W - 2 * P - 60, 36, 3);
+    y += h + 28;
+  }
+  // 요약 세 칸
+  const boxes = [
+    [`${pct(f.cur.rate)}%`, `${monLabel(f.cur.m)}에 맞힌 비율`, f.dRate == null ? '' : f.dRate === 0 ? `${monLabel(f.prev.m)}과 같음` : `${f.dRate > 0 ? '▲' : '▼'} ${Math.abs(f.dRate)}%p (${monLabel(f.prev.m)}보다)`],
+    [f.down ? D.causes[f.down.k].name : '-', '가장 많이 줄어든 실수', f.down ? `${f.first.by[f.down.k]}건 → ${f.cur.by[f.down.k]}건` : '두 달 이상 기록 필요'],
+    [f.topK ? D.causes[f.topK].name : '없음', '지금 가장 많이 하는 실수', f.topK ? `${monLabel(f.cur.m)} ${f.cur.by[f.topK]}건` : '']
+  ];
+  const bw = (W - 2 * P - 40) / 3;
+  boxes.forEach((b, i) => {
+    const x = P + i * (bw + 20);
+    g.fillStyle = C.soft; g.fillRect(x, y, bw, 150);
+    g.fillStyle = C.ink; g.font = font(i ? 34 : 44, 700); g.fillText(b[0], x + 24, y + 58);
+    g.fillStyle = C.muted; g.font = font(21); g.fillText(b[1], x + 24, y + 96);
+    if (b[2]) { g.fillStyle = i === 0 && f.dRate ? (f.dRate > 0 ? C.ok : C.wrong) : C.muted; g.font = font(21, 700); g.fillText(b[2], x + 24, y + 128); }
+  });
+  y += 180;
+  // 쉬운 말 요약
+  g.fillStyle = C.ink; g.font = font(25);
+  y = wrapText(g, parentSay(G), P, y + 10, W - 2 * P, 38, 4) + 20;
+  // 차트 두 개: 화면에서 쓰는 그리기 함수로 같은 모양을 그린 뒤 그림으로 옮긴다
+  const OW = 330;                                          // 좁게 그린 뒤 크게 옮겨 글자를 키운다
+  const box = document.createElement('div'); box.style.cssText = `position:fixed;left:-9999px;top:0;width:${OW}px`;
+  const r1 = document.createElement('div'), r2 = document.createElement('div'); r1.style.width = r2.style.width = OW + 'px';
+  box.append(r1, r2); document.body.appendChild(box);
+  const names = {}; CK.forEach(k => { names[k] = D.causes[k].name; });
+  const root = document.documentElement, prevTheme = root.getAttribute('data-theme');
+  root.setAttribute('data-theme', 'light');           // 인쇄물은 늘 밝은 색으로
+  GrowChart.draw(r1, r2, G, names);
+  const [i1, i2] = await Promise.all([svgImg(r1.querySelector('svg')), svgImg(r2.querySelector('svg'))]);
+  if (prevTheme == null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', prevTheme);
+  box.remove();
+  const cw = (W - 2 * P - 40) / 2, chH = cw * 230 / OW;
+  g.fillStyle = C.ink; g.font = font(26, 700); g.fillText('맞힌 비율', P, y + 10); g.fillText('실수 유형별 틀린 문항 수', P + cw + 40, y + 10);
+  g.drawImage(i1, P, y + 30, cw, cw * 220 / OW);
+  g.drawImage(i2, P + cw + 40, y + 30, cw, chH);
+  let lx = P + cw + 40; const ly = y + 40 + chH + 14;
+  g.font = font(19);
+  CK.forEach(k => { g.fillStyle = C['c' + k]; g.fillRect(lx, ly - 14, 16, 16); g.fillStyle = C.ink; g.fillText(D.causes[k].name, lx + 22, ly); lx += g.measureText(D.causes[k].name).width + 46; });
+  y = ly + 56;
+  // 달별 기록 표 (자리가 남을 때만)
+  const ks0 = (f.topK ? 1 : 0) + CK.filter(k => k !== f.topK && f.cur.by[k]).length;
+  const tipsH = ks0 ? 40 + Math.min(2, ks0) * 160 : 0, rowH = 42, tblH = 50 + rowH * (G.length + 1);
+  if (y + tblH + tipsH < H - 110) {
+    g.fillStyle = C.ink; g.font = font(28, 700); g.fillText('달별 기록', P, y); y += 20;
+    const cols = ['달', '채점', '맞힌 비율'].concat(CK.map(k => D.causes[k].short));
+    const cx = [0, 150, 300, 480, 620, 760, 900].map(v => P + 20 + v);
+    g.fillStyle = C.soft; g.fillRect(P, y, W - 2 * P, rowH);
+    g.fillStyle = C.muted; g.font = font(21, 700); cols.forEach((t, i) => g.fillText(t, cx[i], y + 29));
+    G.forEach((x, r) => {
+      const yy = y + rowH * (r + 1);
+      g.fillStyle = C.line; g.fillRect(P, yy + rowH - 1, W - 2 * P, 1);
+      g.fillStyle = C.ink; g.font = font(21, r === G.length - 1 ? 700 : 400);
+      [monLabel(x.m), x.n, pct(x.rate) + '%'].concat(CK.map(k => x.by[k])).forEach((t, i) => g.fillText(String(t), cx[i], yy + 29));
     });
-    dlg.addEventListener('change', e => { if (e.target.id === 'shHide') { ui.share.hide = e.target.checked; ui.share.url = ''; } });
-    dlg.addEventListener('click', async e => {
-      const sg = e.target.closest('[data-sug]');
-      if (sg) {
-        const box = $('shMsg'); box.value = sg.dataset.sug; ui.share.msg = box.value; ui.share.url = '';
-        dlg.querySelectorAll('[data-sug]').forEach(x => x.setAttribute('aria-pressed', String(x === sg)));
-        return;
-      }
-      const b = e.target.closest('[data-sh]'); if (!b) return;
-      const k = b.dataset.sh;
-      if (k === 'close') { dlg.close(); return; }
-      const url = ui.share.url || (ui.share.url = await shareLink());
-      const box = $('shLink'); box.value = url; box.hidden = false;
-      if (k === 'open') { window.open(url, '_blank', 'noopener'); return; }
-      if (k === 'send' && navigator.share) {
-        const g2 = ui.share.kind === 'gr', who = ui.share.hide ? '' : ui.share.s + ' ';
-        try { await navigator.share({ title: who + (g2 ? '월간 학습 성장 차트' : '오답 처방전'), text: g2 ? '선생님이 보낸 월간 학습 성장 차트입니다.' : '선생님이 보낸 오답 처방전입니다.', url }); } catch (err) { }
-        return;
-      }
-      let copied = false;
-      try { await navigator.clipboard.writeText(url); copied = true; } catch (err) { }
-      if (!copied) { box.focus(); box.select(); try { copied = document.execCommand('copy'); } catch (err) { } }
-      $('shDone').textContent = copied ? '링크를 복사했어요. 메신저에 붙여 넣어 보내세요.' : '아래 링크를 길게 눌러 복사해 주세요.';
+    y += rowH * (G.length + 1) + 50;
+  }
+  // 실수 유형과 가정에서 도와주는 방법 (지금 가장 많은 것부터 두 가지)
+  const ks = (f.topK ? [f.topK] : []).concat(CK.filter(k => k !== f.topK && f.cur.by[k]).sort((a, b) => f.cur.by[b] - f.cur.by[a])).slice(0, 2);
+  if (ks.length) {
+    g.fillStyle = C.ink; g.font = font(28, 700); g.fillText('가정에서 이렇게 도와주세요', P, y); y += 24;
+    ks.forEach(k => {
+      g.strokeStyle = C.line; g.lineWidth = 2; g.strokeRect(P, y, W - 2 * P, 140);
+      g.fillStyle = C['c' + k]; g.fillRect(P, y, 8, 140);
+      g.fillStyle = C.ink; g.font = font(25, 700); g.fillText(D.causes[k].name, P + 30, y + 42);
+      g.fillStyle = C.muted; g.font = font(22); g.fillText(PARENT_CAUSE[k].what + '입니다.', P + 30 + g.measureText(D.causes[k].name).width + 70, y + 42);
+      g.fillStyle = C.ok; g.font = font(22, 700); g.fillText('가정에서', P + 30, y + 92);
+      g.fillStyle = C.ink; g.font = font(22); wrapText(g, PARENT_CAUSE[k].home, P + 130, y + 92, W - 2 * P - 160, 34, 2);
+      y += 160;
     });
   }
-  ui.share = { s, kind: gr ? 'gr' : 'rx', hide: false, msg: '', url: '' };
-  const sugs = gr ? parentSuggest(s) : suggestFor(s);
-  const bullets = gr
-    ? [`${G.length > 1 ? monLabel(G[0].m) + '부터 ' : ''}${monLabel(G[G.length - 1].m)}까지 달마다 정답률과 실수 유형의 변화가 담겨요.`, '실수 유형마다 가정에서 도와줄 방법이 함께 나와요.', '문제, 풀이, 사진은 담기지 않아요.']
-    : [`틀린 문항 ${n}개의 문제, 풀이, 틀린 줄과 이유, 연습 문제가 담겨요.`, '풀이 사진과 점수는 담기지 않아요.'];
-  dlg.innerHTML = `<div class="rhead"><h2>${esc(s)} ${gr ? '성장 차트 · 학부모에게 보내기' : '오답 처방전 · 학생에게 보내기'}</h2>
-      <p class="small muted">링크를 받은 사람은 로그인 없이 볼 수 있어요. 내용은 링크 안에만 담기고 저장되지 않아요.</p></div>
-    <ul class="shlist small">${bullets.map(b => `<li>${b}</li>`).join('')}</ul>
-    <label class="toggle"><input type="checkbox" id="shHide"><span>이름 대신 '학생'으로 표시</span></label>
-    <div class="field"><label for="shMsg">선생님 한마디 <span class="muted">(선택)</span></label>
-      ${sugs.length ? `<div class="sugs" role="group" aria-label="추천 문구">${sugs.map(x => `<button class="sug" type="button" data-sug="${esc(x.t)}" aria-pressed="false">${causeTag(x.k)}<span>${esc(x.t)}</span></button>`).join('')}</div>` : ''}
-      <textarea id="shMsg" rows="2" maxlength="300" placeholder="${sugs.length ? '추천 문구를 누르거나 직접 적어 주세요' : gr ? '학부모께 전할 말을 적어 주세요' : '학생에게 전할 말을 적어 주세요'}"></textarea></div>
-    <input type="text" id="shLink" readonly hidden aria-label="공유 링크" onfocus="this.select()">
-    <p class="small" id="shDone" role="status"></p>
-    <div class="actions"><button class="btn ghost" data-sh="close" type="button">닫기</button><span style="flex:1"></span>
-      <button class="btn ghost" data-sh="open" type="button">미리 보기</button>
-      ${navigator.share ? '<button class="btn ghost" data-sh="copy" type="button">링크 복사</button><button class="btn ok" data-sh="send" type="button">보내기</button>' : '<button class="btn ok" data-sh="copy" type="button">링크 복사</button>'}</div>`;
+  // 아래
+  g.fillStyle = C.line; g.fillRect(P, H - 90, W - 2 * P, 2);
+  g.fillStyle = C.muted; g.font = font(19);
+  g.fillText('한 줄 진단 · AI가 진단하고 선생님이 확인한 기록으로 만들었습니다.', P, H - 52);
+  return c;
+}
+// JPEG 한 장을 A4 한 쪽에 꽉 채운 PDF
+function jpegToPdf(jpeg, w, h) {
+  const enc = new TextEncoder(); const parts = []; const offs = []; let len = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body) => { offs[n] = len; add(`${n} 0 obj\n`); body(); add('\nendobj\n'); };
+  const PW = 595.28, PH = 841.89, content = `q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;
+  add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+  obj(3, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`));
+  obj(4, () => { add(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`); add(jpeg); add('\nendstream'); });
+  obj(5, () => add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+  const xref = len;
+  add(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map(n => String(offs[n]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  const out = new Uint8Array(len); let o = 0; parts.forEach(p => { out.set(p, o); o += p.length; });
+  return out;
+}
+async function parentPdf(s, msg) {
+  const c = await parentCanvas(s, msg);
+  const url = c.toDataURL('image/jpeg', 0.82);
+  const bin = atob(url.split(',')[1]); const jpeg = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+  const d = new Date();
+  const name = `${s}_학습성장차트_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}.pdf`.replace(/\s+/g, '');
+  return { file: new File([jpegToPdf(jpeg, c.width, c.height)], name, { type: 'application/pdf' }), preview: url };
+}
+function openParent() {
+  const s = ui.growS; if (!s) return;
+  const G = growth(s); if (!G.length) return;
+  let dlg = $('parentDlg');
+  if (!dlg) {
+    dlg = document.createElement('dialog'); dlg.id = 'parentDlg'; dlg.className = 'redact share parent'; document.body.appendChild(dlg);
+    let timer = null;
+    const refresh = () => { clearTimeout(timer); ui.pdf.file = null; timer = setTimeout(makePreview, 400); };
+    dlg.addEventListener('input', e => {
+      if (e.target.id === 'paMsg') { ui.pdf.msg = e.target.value; dlg.querySelectorAll('[data-pasug]').forEach(x => x.setAttribute('aria-pressed', 'false')); refresh(); }
+      if (e.target.id === 'paSms') ui.pdf.sms = e.target.value;
+    });
+    dlg.addEventListener('click', async e => {
+      const sg = e.target.closest('[data-pasug]');
+      if (sg) { $('paMsg').value = sg.dataset.pasug; ui.pdf.msg = sg.dataset.pasug; dlg.querySelectorAll('[data-pasug]').forEach(x => x.setAttribute('aria-pressed', String(x === sg))); refresh(); return; }
+      const b = e.target.closest('[data-pa]'); if (!b) return;
+      const k = b.dataset.pa;
+      if (k === 'close') { dlg.close(); return; }
+      if (k === 'copy') {
+        let ok = false; try { await navigator.clipboard.writeText(ui.pdf.sms); ok = true; } catch (err) { }
+        if (!ok) { const t = $('paSms'); t.focus(); t.select(); try { ok = document.execCommand('copy'); } catch (err) { } }
+        $('paDone').textContent = ok ? '문자 문구를 복사했어요.' : '문구를 길게 눌러 복사해 주세요.'; return;
+      }
+      if (!ui.pdf.file) { $('paDone').textContent = 'PDF를 만드는 중…'; await makePreview(); }
+      const file = ui.pdf.file;
+      if (k === 'send') {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file], title: file.name, text: ui.pdf.sms }); $('paDone').textContent = '공유 창에서 문자(메시지)를 골라 학부모님께 보내세요.'; } catch (err) { }
+        } else {
+          downloadFile(file);
+          $('paDone').textContent = '이 기기에서는 바로 문자로 보낼 수 없어 PDF를 내려받았어요. 문자 문구와 함께 첨부해 보내세요.';
+        }
+        return;
+      }
+      if (k === 'down') { downloadFile(file); $('paDone').textContent = `${file.name}을 내려받았어요.`; }
+    });
+  }
+  const G2 = growth(s);
+  ui.pdf = { s, msg: '', sms: smsText(s, G2), file: null };
+  const sugs = parentSuggest(s);
+  dlg.innerHTML = `<div class="rhead"><h2>${esc(s)} 학부모용 성장 차트</h2>
+      <p class="small muted">한 장짜리 PDF를 만들어 문자로 보냅니다. 문제와 풀이, 사진은 들어가지 않습니다.</p></div>
+    <div class="pa-grid">
+      <div class="pa-prev"><img id="paImg" alt="학부모용 성장 차트 미리 보기"><p class="small muted" id="paWait">미리 보기를 만드는 중…</p></div>
+      <div class="pa-side">
+        <div class="field"><label for="paMsg">선생님 한마디 <span class="muted">(PDF에 들어갑니다)</span></label>
+          ${sugs.length ? `<div class="sugs" role="group" aria-label="추천 문구">${sugs.map(x => `<button class="sug" type="button" data-pasug="${esc(x.t)}" aria-pressed="false">${causeTag(x.k)}<span>${esc(x.t)}</span></button>`).join('')}</div>` : ''}
+          <textarea id="paMsg" rows="2" maxlength="160" placeholder="추천 문구를 누르거나 직접 적어 주세요"></textarea></div>
+        <div class="field"><label for="paSms">문자 문구 <span class="muted">(PDF와 함께 보낼 글)</span></label>
+          <textarea id="paSms" rows="5">${esc(ui.pdf.sms)}</textarea></div>
+        <p class="small" id="paDone" role="status"></p>
+      </div>
+    </div>
+    <div class="actions"><button class="btn ghost" data-pa="close" type="button">닫기</button><span style="flex:1"></span>
+      <button class="btn ghost" data-pa="copy" type="button">문구 복사</button><button class="btn ghost" data-pa="down" type="button">PDF 내려받기</button>
+      <button class="btn ok" data-pa="send" type="button">문자로 보내기</button></div>`;
   dlg.showModal();
+  makePreview();
+}
+async function makePreview() {
+  const p = ui.pdf; if (!p) return;
+  const want = p.msg;
+  try {
+    const out = await parentPdf(p.s, want);
+    if (ui.pdf !== p || p.msg !== want) return;           // 그 사이 문구가 바뀌었으면 버림
+    p.file = out.file;
+    const img = $('paImg'); if (img) { img.src = out.preview; $('paWait').textContent = `PDF 한 장 · ${Math.round(out.file.size / 1024)}KB`; }
+  } catch (e) { const w = $('paWait'); if (w) w.textContent = '미리 보기를 만들지 못했습니다.'; }
+}
+function downloadFile(file) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
 // ---------- 성장 차트 (월별) ----------
@@ -1160,7 +1375,7 @@ function renderGrow() {
     <div class="chips" role="group" aria-label="학생 선택">${chips}</div>
     <div class="card">
       <div class="gtitle"><div><h2>${s ? esc(s) : '반 전체'} 성장 차트</h2><p class="muted small">${G.length > 1 ? `${monLabel(G[0].m)}부터 ${monLabel(cur.m)}까지 반영한 진단 ${G.reduce((a, x) => a + x.n, 0)}문항을 달마다 묶었습니다.` : `${monLabel(cur.m)}에 반영한 진단 ${cur.n}문항입니다.`}</p></div>
-        ${s ? '<button class="btn" data-act="shareGrow" type="button">학부모에게 보내기</button>' : '<span class="small muted">학생을 고르면 학부모에게 보낼 수 있어요</span>'}</div>
+        ${s ? '<button class="btn" data-act="parentPdf" type="button">학부모용 PDF 만들기</button>' : '<span class="small muted">학생을 고르면 학부모용 PDF를 만들 수 있어요</span>'}</div>
       <div class="kpis grow">
         <div class="kpi"><b class="num">${pct(cur.rate)}%</b><span>${monLabel(cur.m)} 정답률</span><span class="small">${delta}</span></div>
         <div class="kpi"><b class="num">${cur.n}문항</b><span>${monLabel(cur.m)} 채점 · 오답 ${cur.wrong}</span></div>
@@ -1374,6 +1589,8 @@ document.addEventListener('click', e => {
   const ln = e.target.closest('[data-line]');
   const it0 = selItem();
   if (ln && it0 && it0.cur && ui.pickLine) { it0.cur.rec.err = +ln.dataset.line; it0.cur.rec.fix = ''; ui.pickLine = false; renderDxOut(); return; }
+  const rs = e.target.closest('[data-rxsug]');
+  if (rs) { ui.rx.msg[ui.stu] = rs.dataset.rxsug; $('rxMsg').value = rs.dataset.rxsug; document.querySelectorAll('[data-rxsug]').forEach(x => x.setAttribute('aria-pressed', String(x === rs))); const fr = document.querySelector('.wsframe'); if (fr) fr.innerHTML = wsHtml(ui.stu); return; }
   const ed = e.target.closest('[data-edit-item]');
   if (ed) { openEditor(ui.queue.find(x => x.id === ed.dataset.editItem)); return; }
   const del = e.target.closest('[data-del-item]');
@@ -1414,9 +1631,9 @@ document.addEventListener('click', e => {
   if (act === 'nextsheet') { ui.queue = []; ui.sel = null; renderDx(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (act === 'clearq') { ui.queue = []; ui.sel = null; renderDx(); return; }
   if (act === 'code') { submitCode($('code').value); return; }
-  if (act === 'print') { window.print(); return; }
-  if (act === 'share') { openShare('rx'); return; }
-  if (act === 'shareGrow') { openShare('gr'); return; }
+  if (act === 'print') { printWs([ui.stu]); return; }
+  if (act === 'printAll') { printWs(S.students.filter(x => sStat(x).rs.length)); return; }
+  if (act === 'parentPdf') { openParent(); return; }
   if (act === 'keymanual') { ui.keyManual = true; renderDxForm(); const t2 = $('sans'); if (t2) t2.focus(); return; }
   if (t.dataset.rec !== undefined) {
     const r = recById(t.dataset.rec);
@@ -1446,6 +1663,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'ssel') { ui.dx.s = e.target.value; renderDxForm(); return; }
   if (e.target.id === 'file') { takeFiles(e.target.files); e.target.value = ''; return; }
   if (e.target.id === 'keyFile') { const fs = [...e.target.files]; e.target.value = ''; scanKey(fs); return; }
+  if (e.target.id === 'rxAns') { ui.rx.ans = e.target.checked; const fr = document.querySelector('.wsframe'); if (fr) fr.innerHTML = wsHtml(ui.stu); return; }
   if (e.target.id === 'redact') { ui.redact = e.target.checked; lsSet(STORE + '.redact', ui.redact ? '1' : '0'); renderDxForm(); return; }
   if (e.target.dataset.itemS) { const it = ui.queue.find(x => x.id === e.target.dataset.itemS); if (it) { group(it).forEach(x => { if (!x.saved) { x.s = e.target.value; if (x.cur) x.cur.rec.s = x.s; } }); renderDx(); } return; }
   if (e.target.dataset.act === 'cause') { const it = selItem(); if (it && it.cur) { it.cur.rec.cause = e.target.value; renderDxOut(); renderDxForm(); } return; }
@@ -1454,6 +1672,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'gName') ui.newG.name = e.target.value;
+  if (e.target.id === 'rxMsg') { ui.rx.msg[ui.stu] = e.target.value; document.querySelectorAll('[data-rxsug]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.rxsug === e.target.value))); const fr = document.querySelector('.wsframe'); if (fr) fr.innerHTML = wsHtml(ui.stu); }
   if (e.target.id === 'gCountIn') {
     // 적는 동안에는 이름 칸만 다시 그린다 (입력 칸 포커스 유지)
     const n = Math.round(+e.target.value);

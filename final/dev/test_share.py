@@ -28,12 +28,12 @@ async def main():
         await rx.screenshot(path='dev/shots/sh2_rx.png', full_page=True)
         # 이름 숨김
         await pg.check('#shHide'); await pg.click('[data-sh=copy]'); await pg.wait_for_timeout(300)
-        url2 = await pg.input_value('#shLink'); await rx.goto(url2); await rx.reload(); await rx.wait_for_timeout(600)
+        url2 = await pg.input_value('#shLink'); await rx.goto(url2); await rx.wait_for_timeout(1200)
         print('hidden name:', await rx.text_content('.rxsum h1'))
         # 손상된 링크
-        await rx.goto(BASE + '/rx.html#zAAAA'); await rx.reload(); await rx.wait_for_timeout(500)
+        await rx.goto(BASE + '/rx.html#zAAAA'); await rx.wait_for_timeout(1200)
         print('broken:', ' '.join((await rx.text_content('#rx')).split())[:60])
-        await rx.goto(BASE + '/rx.html'); await rx.reload(); await rx.wait_for_timeout(400)
+        await rx.goto(BASE + '/rx.html'); await rx.wait_for_timeout(1200)
         print('empty:', ' '.join((await rx.text_content('#rx')).split())[:60])
         print('errors', errs); await b.close()
 asyncio.run(main())

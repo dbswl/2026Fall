@@ -692,7 +692,7 @@ function renderDxOut() {
   if (ui.running) {
     const fin = ui.queue.filter(it => it.status === 'done' || it.status === 'err').length;
     const all = ui.queue.filter(it => it.status !== 'wait' || true).length;
-    top = `<div class="card"><div class="res-head"><div><h2>진단 중 ${fin} / ${all}</h2><p class="muted small">사진마다 풀이를 읽고, 처음 틀린 줄과 원인을 찾고 있습니다. 한 장에 보통 5~15초 걸립니다.</p></div></div>
+    top = `<div class="card"><div class="res-head"><div><h2>진단 중 ${fin} / ${all}</h2><p class="muted small">사진마다 풀이를 읽고, 어느 줄에서 왜 틀렸는지 찾고 있습니다. 한 장에 보통 5~15초 걸립니다.</p></div></div>
       <div class="bar"><div style="width:${all ? fin / all * 100 : 0}%"></div></div></div>`;
   } else if (done.length && !pend.length && done.some(x => x.saved)) {
     const okN = done.filter(x => x.cur && x.cur.correct).length, wrong = done.length - okN;
@@ -723,7 +723,7 @@ function renderDxOut() {
   else if (!ui.queue.length || (it && it.status === 'wait' && !ui.running)) {
     card = `<div class="card empty">
       <div><h2>진단서</h2><p class="muted small">진단하면 여기에 결과가 나옵니다.</p></div>
-      <ol><li>학생이 쓴 풀이를 한 줄씩 옮겨 적고</li><li>처음 틀린 줄에 빨간 물결을 긋고</li><li>원인을 개념 부족 · 계산 실수 · 문제 오독 · 풀이 전략 오류 중 하나로 진단합니다.</li></ol>
+      <ol><li>학생이 쓴 풀이를 한 줄씩 옮겨 적고</li><li>오답의 원인이 된 줄에 빨간 물결을 긋고</li><li>원인을 개념 부족 · 계산 실수 · 문제 오독 · 풀이 전략 오류 중 하나로 진단합니다.</li></ol>
       <p class="small muted">${aiOn() ? 'AI가 내린 진단은 제안이고, 선생님이 확인해야 기록에 반영됩니다.' : ui.ai && ui.needCode ? '체험 코드를 넣으면 시험지를 실제로 진단할 수 있습니다.' : 'AI가 연결되지 않아 지금은 진단할 수 없습니다.'}</p></div>`;
   }
   out.innerHTML = top + card;
@@ -763,7 +763,7 @@ function resultCard(it) {
   return `<div class="card" id="resCard">${pager}${head}${notes}
     <div class="res-grid">${photo}
       <div class="side" style="display:flex;flex-direction:column;gap:10px;min-width:0">
-        ${ui.pickLine && !it.saved ? '<div class="warn" style="border-color:var(--accent);background:var(--soft)">처음 틀린 줄을 눌러 고르세요.</div>' : ''}
+        ${ui.pickLine && !it.saved ? '<div class="warn" style="border-color:var(--accent);background:var(--soft)">틀린 원인이 된 줄을 눌러 고르세요.</div>' : ''}
         ${workBox(r, { pick: ui.pickLine && !it.saved })}
         <div class="ans"><span>쓴 답 <span class="w">${esc(r.given)}</span></span><span>정답 <b>${esc(ansShown)}</b></span></div>
       </div>
@@ -808,7 +808,7 @@ function renderVersus() {
       <div class="who">${who}<div class="rx"><b>지도</b> ${D.causes[k].tip}</div></div></div>`;
   }).join('');
   return `<div class="card">
-    <div><h2>같은 문항, 다른 원인</h2><p class="muted small">${o.q.unit ? o.q.id + '번(' + unitLabel(o.q) + ')' : esc(o.q.topic)}에서 ${o.n}명이 틀렸습니다. 풀이를 읽으면 원인이 ${o.kinds}가지로 나뉩니다. 빨간 물결은 학생이 처음 틀린 줄입니다.</p></div>
+    <div><h2>같은 문항, 다른 원인</h2><p class="muted small">${o.q.unit ? o.q.id + '번(' + unitLabel(o.q) + ')' : esc(o.q.topic)}에서 ${o.n}명이 틀렸습니다. 풀이를 읽으면 원인이 ${o.kinds}가지로 나뉩니다. 빨간 물결은 오답의 원인이 된 줄입니다.</p></div>
     <div class="versus">
       <div class="old"><span class="small muted">정답·오답만 보는 오답노트</span>
         <span class="big">${qPre(o.q)}${esc(o.q.topic)} · ${o.n}명 오답</span>
@@ -932,6 +932,20 @@ async function rxLink() {
   const code = await RxCodec.encode(rxPayload(sh.s, sh.hide, sh.msg));
   return new URL('rx.html', location.href).href.split('#')[0] + '#' + code;
 }
+// 선생님 한마디 추천: 그 학생에게 가장 많은 실수 유형에 맞춘 문구
+const SUGGEST = {
+  C: ['틀린 개념을 한 문장으로 정리해 오기. 다음 시간에 같이 확인해요.', '개념만 다시 잡으면 금방 풀 수 있는 문제예요. 연습 문제부터 천천히 풀어 봐요.'],
+  K: ['풀이는 맞게 시작했어요. 한 줄씩 검산하는 습관만 들이면 돼요.', '계산 실수만 줄이면 점수가 바로 올라요. 음수에는 괄호 꼭 치기!'],
+  R: ['아는 문제를 물음을 잘못 읽어 놓쳤어요. 구하는 것에 밑줄 긋기!', '답을 쓰기 전에 문제를 한 번 더 읽는 습관을 들여 봐요.'],
+  S: ['식 세우기가 어려웠어요. 구할 것부터 적고 시작해 봐요.', '풀이 순서를 먼저 적어 보면 훨씬 쉬워져요. 연습 문제로 한 번 더 해 봐요.']
+};
+function suggestFor(s) {
+  const st = sStat(s);
+  const keys = st.top.length ? st.top : CK.filter(k => st.by[k]);
+  const out = [];
+  for (let i = 0; out.length < 3 && i < 2; i++) keys.forEach(k => { if (out.length < 3 && SUGGEST[k] && SUGGEST[k][i]) out.push({ k, t: SUGGEST[k][i] }); });
+  return out;
+}
 function openShare() {
   const s = ui.stu; const n = sStat(s).rs.length; if (!n || !window.RxCodec) return;
   let dlg = $('shareDlg');
@@ -942,6 +956,12 @@ function openShare() {
     });
     dlg.addEventListener('change', e => { if (e.target.id === 'shHide') { ui.share.hide = e.target.checked; ui.share.url = ''; } });
     dlg.addEventListener('click', async e => {
+      const sg = e.target.closest('[data-sug]');
+      if (sg) {
+        const box = $('shMsg'); box.value = sg.dataset.sug; ui.share.msg = box.value; ui.share.url = '';
+        dlg.querySelectorAll('[data-sug]').forEach(x => x.setAttribute('aria-pressed', String(x === sg)));
+        return;
+      }
       const b = e.target.closest('[data-sh]'); if (!b) return;
       const k = b.dataset.sh;
       if (k === 'close') { dlg.close(); return; }
@@ -959,12 +979,14 @@ function openShare() {
     });
   }
   ui.share = { s, hide: false, msg: '', url: '' };
+  const sugs = suggestFor(s);
   dlg.innerHTML = `<div class="rhead"><h2>${esc(s)} 오답 처방전 공유</h2>
       <p class="small muted">링크를 받은 사람은 로그인 없이 처방전을 볼 수 있어요. 처방전은 링크 안에만 담기고 저장되지 않아요.</p></div>
-    <ul class="shlist small"><li>틀린 문항 ${n}개의 문제, 풀이, 처음 틀린 줄, 이유, 연습 문제가 담겨요.</li><li>풀이 사진과 점수는 담기지 않아요.</li></ul>
+    <ul class="shlist small"><li>틀린 문항 ${n}개의 문제, 풀이, 틀린 줄과 이유, 연습 문제가 담겨요.</li><li>풀이 사진과 점수는 담기지 않아요.</li></ul>
     <label class="toggle"><input type="checkbox" id="shHide"><span>이름 대신 '학생'으로 표시</span></label>
     <div class="field"><label for="shMsg">선생님 한마디 <span class="muted">(선택)</span></label>
-      <textarea id="shMsg" rows="2" maxlength="300" placeholder="예: 계산 실수만 줄이면 금방 올라요. 연습 문제 꼭 풀어 오기!"></textarea></div>
+      ${sugs.length ? `<div class="sugs" role="group" aria-label="추천 문구">${sugs.map(x => `<button class="sug" type="button" data-sug="${esc(x.t)}" aria-pressed="false">${causeTag(x.k)}<span>${esc(x.t)}</span></button>`).join('')}</div>` : ''}
+      <textarea id="shMsg" rows="2" maxlength="300" placeholder="${sugs.length ? '추천 문구를 누르거나 직접 적어 주세요' : '학생에게 전할 말을 적어 주세요'}"></textarea></div>
     <input type="text" id="shLink" readonly hidden aria-label="공유 링크" onfocus="this.select()">
     <p class="small" id="shDone" role="status"></p>
     <div class="actions"><button class="btn ghost" data-sh="close" type="button">닫기</button><span style="flex:1"></span>

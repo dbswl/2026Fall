@@ -311,3 +311,8 @@ dialog.share textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid 
 .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
 details.tbl summary{cursor:pointer;color:var(--accent);font-size:.86rem;margin-top:6px}
 .gtable td,.gtable th{text-align:center;padding:4px 8px}
+.gtitle{display:flex;flex-wrap:wrap;gap:8px 12px;justify-content:space-between;align-items:center}
+.homes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.home{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.home p{margin:0} .okc{color:var(--ok)}
+@media print{.rxpage .chart svg{max-width:100%}}

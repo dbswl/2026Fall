@@ -7,7 +7,8 @@
 |---|---|
 | `index.html` | 서비스 소개 페이지 |
 | `app.html` | 선생님 화면: 새 진단 · 진찰 기록 · 오답 처방전 · 성장 차트 · 진단서 확인 |
-| `rx.html` | 공유받은 오답 처방전 보기 (학생·학부모용). 처방전은 링크의 `#` 뒤에 압축해 담겨 서버에 저장되지 않는다 (`assets/rxcodec.js`, `assets/rx.js`) |
+| `rx.html` | 공유받은 오답 처방전 보기 (학생용). 처방전은 링크의 `#` 뒤에 압축해 담겨 서버에 저장되지 않는다 (`assets/rxcodec.js`, `assets/rx.js`) |
+| `gr.html` | 공유받은 월간 학습 성장 차트 보기 (학부모용). 달별 숫자만 링크에 담는다 (`assets/gr.js`, 차트는 `assets/growchart.js`) |
 | `assets/app.js` | 화면 동작 (진단 요청, 기록 반영, 통계) |
 | `assets/data.js` | 원인 네 가지 정의, 둘러보기용 샘플 반 (가상: 8명, 16문항) |
 | `api/diagnose.js` | 진단 API (Vercel 서버리스 함수, Claude 비전 모델 호출) |

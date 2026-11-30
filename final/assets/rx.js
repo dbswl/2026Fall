@@ -57,11 +57,13 @@ $('printBtn').addEventListener('click', () => {
   window.print();
 });
 
+window.addEventListener('hashchange', () => location.reload());
 (async () => {
   const code = decodeURIComponent((location.hash || '').slice(1));
   if (!code) return fail('링크에 처방전이 들어 있지 않습니다.');
   try {
     const d = await RxCodec.decode(code);
+    if (d && d.t === 'g') { location.replace('gr.html' + location.hash); return; }   // 성장 차트 링크면 그 페이지로
     if (!d || d.v !== 1) throw new Error('형식이 맞지 않음');
     render(d);
   } catch (e) { fail('링크가 손상되었거나 이 브라우저에서 열 수 없는 형식입니다.'); }

@@ -1,0 +1,46 @@
+# 학부모용 성장 차트 보내기: 반 전체엔 버튼 없음 → 학생 고르면 보내기 → gr.html → 처방전 링크와 서로 넘겨주기
+import asyncio
+from playwright.async_api import async_playwright
+BASE = 'http://localhost:3999'
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
+        await ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=BASE)
+        pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        await pg.goto(BASE + '/app.html'); await pg.evaluate('localStorage.clear()'); await pg.reload(); await pg.wait_for_timeout(600)
+        await pg.click('#gSample'); await pg.click('#t-grow'); await pg.wait_for_timeout(300)
+        print('class button:', await pg.locator('[data-act=shareGrow]').count(), '|', ' '.join((await pg.text_content('.gtitle')).split())[-25:])
+        await pg.click('[data-grow="학생 C"]'); await pg.wait_for_timeout(300)
+        await pg.click('[data-act=shareGrow]'); await pg.wait_for_timeout(300)
+        print('dialog:', ' '.join((await pg.text_content('#shareDlg .rhead h2')).split()))
+        print('bullets:', [' '.join(t.split()) for t in await pg.locator('.shlist li').all_inner_texts()])
+        print('sugs:', [' '.join(t.split()) for t in await pg.locator('.sug').all_inner_texts()])
+        await pg.click('.sug >> nth=0'); await pg.click('[data-sh=copy]'); await pg.wait_for_timeout(300)
+        url = await pg.input_value('#shLink'); print('gr link:', len(url), url.split('#')[0])
+        await pg.screenshot(path='dev/shots/pa1_dialog.png')
+        gp = await ctx.new_page(); gp.on('pageerror', lambda e: errs.append('gr:' + str(e)))
+        await gp.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        await gp.goto(url); await gp.wait_for_timeout(700)
+        print('gr title:', await gp.title())
+        print('gr kpis:', [' '.join(t.split()) for t in await gp.locator('.kpi').all_inner_texts()])
+        print('gr say:', await gp.text_content('.insight'))
+        print('homes:', [' '.join(t.split())[:40] for t in await gp.locator('.home').all_inner_texts()])
+        print('svg:', await gp.locator('#chRate svg').count(), await gp.locator('#chCause .seg').count())
+        await gp.screenshot(path='dev/shots/pa2_gr.png', full_page=True)
+        await gp.pdf(path='/tmp/gr.pdf', format='A4', print_background=True) if False else None
+        # 처방전 버튼 문구, 처방전 링크를 gr.html로 열면 rx.html로
+        await pg.click('[data-sh=close]'); await pg.click('#t-stu'); await pg.click('[data-stu="학생 C"]'); await pg.wait_for_timeout(200)
+        print('stu button:', await pg.text_content('[data-act=share]'))
+        await pg.click('[data-act=share]'); await pg.wait_for_timeout(200)
+        print('rx dialog:', ' '.join((await pg.text_content('#shareDlg .rhead h2')).split()))
+        await pg.click('[data-sh=copy]'); await pg.wait_for_timeout(300); rurl = await pg.input_value('#shLink')
+        gp = await ctx.new_page(); await gp.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        await gp.goto(rurl.replace('/rx.html', '/gr.html')); await gp.wait_for_timeout(900)
+        print('rx link via gr.html ->', gp.url.split('#')[0].split('/')[-1], '|', await gp.title())
+        gp = await ctx.new_page(); await gp.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        await gp.goto(url.replace('/gr.html', '/rx.html')); await gp.wait_for_timeout(900)
+        print('gr link via rx.html ->', gp.url.split('#')[0].split('/')[-1], '|', await gp.title())
+        print('errors', errs); await b.close()
+asyncio.run(main())

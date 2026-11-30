@@ -23,7 +23,7 @@ const letter = i => i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(6
 const autoName = i => '학생 ' + letter(i);
 function emptyGroup(name, students) {
   const graded = {}; students.forEach(x => { graded[x] = []; });
-  return { id: 'g' + Date.now().toString(36), name, students: students.slice(), recs: [], custom: [], graded, session: [] };
+  return { id: 'g' + Date.now().toString(36), name, students: students.slice(), recs: [], custom: [], graded, session: [], log: [] };
 }
 function sampleGroup() {
   // 둘러보기용 샘플 반 (가상의 학생 8명, 16문항 숙제)
@@ -31,13 +31,47 @@ function sampleGroup() {
   const nm = x => '학생 ' + x;
   D.students.forEach(x => { graded[nm(x)] = D.questions.map(q => String(q.id)); });
   return { id: 'g' + Date.now().toString(36), name: `샘플 반 (${D.exam.cls})`, sample: true, students: D.students.map(nm),
-    recs: D.records.map((r, i) => ({ ...r, s: nm(r.s), id: 's' + i, confirmed: false, byTeacher: false, src: 'sample' })), custom: [], graded, session: [] };
+    recs: D.records.map((r, i) => ({ ...r, s: nm(r.s), id: 's' + i, confirmed: false, byTeacher: false, src: 'sample' })), custom: [], graded, session: [],
+    log: sampleLog(nm) };
+}
+// 샘플 반의 성장 기록 (가상): 이번 달은 샘플 숙제 결과, 앞선 석 달은 그 학생의 주된 실수가 조금씩 줄어든 것으로 만든다
+function sampleLog(nm) {
+  const log = [];
+  const now = new Date();
+  const rnd = seed => { let t = seed >>> 0; return () => { t += 0x6D2B79F5; let r = Math.imul(t ^ t >>> 15, 1 | t); r ^= r + Math.imul(r ^ r >>> 7, 61 | r); return ((r ^ r >>> 14) >>> 0) / 4294967296; }; };
+  const hash = str => [...str].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
+  D.students.forEach(x => {
+    const s = nm(x);
+    const cur = emptyBy(); D.records.filter(r => r.s === x).forEach(r => cur[r.cause]++);
+    const main = CK.slice().sort((a, b) => cur[b] - cur[a])[0];
+    const nowT = now.getTime();
+    D.questions.forEach(q => {
+      const r = D.records.find(r2 => r2.s === x && r2.q === q.id);
+      log.push({ s, q: String(q.id), t: nowT, ok: !r, k: r ? r.cause : null });
+    });
+    for (let back = 3; back >= 1; back--) {
+      const R = rnd(hash(s + back));
+      const t = new Date(now.getFullYear(), now.getMonth() - back, 15).getTime();
+      const by = emptyBy();
+      CK.forEach(k => {
+        const trend = k === main ? 1 : 0.35;
+        by[k] = Math.max(0, cur[k] + Math.round(trend * back * (0.6 + R() * 0.7)) - (R() < 0.2 ? 1 : 0));
+      });
+      let wrong = CK.reduce((a, k) => a + by[k], 0);
+      while (wrong > 13) { const k = CK.find(c => by[c] > 0 && c !== main) || main; by[k]--; wrong--; }
+      let n = 0;
+      CK.forEach(k => { for (let i = 0; i < by[k]; i++) log.push({ s, q: `h${back}-${n++}`, t, ok: false, k }); });
+      for (let i = wrong; i < 16; i++) log.push({ s, q: `h${back}-${n++}`, t, ok: true, k: null });
+    }
+  });
+  return log;
 }
 function loadDB() {
   try {
     const j = JSON.parse(lsGet(DBKEY) || 'null');
     if (j && Array.isArray(j.groups)) {
       // 이전에 만든 반: 알파벳만 있는 이름은 '학생 A'로 바꿔 둔다
+      j.groups.forEach(g => { if (!Array.isArray(g.log)) g.log = (g.session || []).slice().reverse().map(x => ({ s: x.s, q: String(x.q), t: x.t || Date.now(), ok: !!x.correct, k: x.correct ? null : x.cause })); });
       j.groups.forEach(g => { (g.custom || []).forEach(q => { q.topic = clip(q.topic, 40) || q.topic; if (q.unitName) q.unitName = clip(q.unitName, 30); }); });
       j.groups.forEach(g => {
         const map = {}; g.students.forEach(x => { if (/^[A-Z]{1,2}$/.test(x)) map[x] = '학생 ' + x; });
@@ -616,6 +650,8 @@ function confirmItem(it, quiet) {
     S.recs.push({ ...cur.rec, s: it.s, id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), q: qid, photo: it.sheet ? cropShot(it) : it.thumb, confirmed: true,
       byTeacher: cur.rec.cause !== cur.aiCause || cur.rec.err !== cur.aiErr });
   }
+  S.log = (S.log || []).filter(e => !(e.s === it.s && e.q === String(qid)));
+  S.log.push({ s: it.s, q: String(qid), t: Date.now(), ok: !!cur.correct, k: cur.correct ? null : cur.rec.cause });
   S.session.unshift({ s: it.s, q: qid, cause: cur.correct ? null : cur.rec.cause, correct: cur.correct, thumb: it.thumb, mode: cur.mode, t: Date.now() });
   S.session = S.session.slice(0, 40);
   it.saved = true; ui.stu = it.s;
@@ -1042,6 +1078,175 @@ function openShare() {
   dlg.showModal();
 }
 
+// ---------- 성장 차트 (월별) ----------
+// 반영한 진단 이력(S.log)을 달마다 묶어 정답률과 원인별 오답 수의 변화를 보여 준다.
+const ym = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const monLabel = m => `${+m.slice(5)}월`;
+function growth(s) {
+  const L = (S.log || []).filter(e => !s || e.s === s);
+  const months = [...new Set(L.map(e => ym(e.t)))].sort().slice(-6);
+  return months.map(m => {
+    const es = L.filter(e => ym(e.t) === m);
+    const by = emptyBy(); let ok = 0;
+    es.forEach(e => { if (e.ok) ok++; else if (by[e.k] != null) by[e.k]++; });
+    return { m, n: es.length, ok, wrong: es.length - ok, rate: es.length ? ok / es.length : 0, by };
+  });
+}
+function growInsight(G) {
+  if (G.length < 2) return '';
+  const a = G[0], b = G[G.length - 1];
+  const per = (x, k) => x.n ? x.by[k] / x.n : 0;    // 채점 문항 수가 달라도 비교할 수 있게 비율로
+  const ch = CK.map(k => ({ k, d: per(b, k) - per(a, k) }));
+  const down = ch.filter(x => x.d < -0.01).sort((p, q) => p.d - q.d)[0];
+  const up = ch.filter(x => x.d > 0.01).sort((p, q) => q.d - p.d)[0];
+  const rateTxt = `${monLabel(a.m)} 정답률 ${pct(a.rate)}%에서 ${monLabel(b.m)} ${pct(b.rate)}%로 ${b.rate >= a.rate ? '올랐습니다' : '내려갔습니다'}.`;
+  const downTxt = down ? ` ${D.causes[down.k].name}가 가장 많이 줄었습니다 (${a.by[down.k]}건 → ${b.by[down.k]}건).` : '';
+  const upTxt = up ? ` ${D.causes[up.k].name}는 늘었으니 다음 처방에서 챙겨 주세요.` : '';
+  return rateTxt + downTxt + upTxt;
+}
+function renderGrow() {
+  if (ui.growS && !S.students.includes(ui.growS)) ui.growS = null;
+  const s = ui.growS;
+  const G = growth(s);
+  const chips = [`<button class="chip" aria-pressed="${!s}" data-grow="">반 전체</button>`]
+    .concat(S.students.map(x => `<button class="chip" aria-pressed="${x === s}" data-grow="${esc(x)}">${esc(x)}</button>`)).join('');
+  if (!G.length) {
+    $('p-grow').innerHTML = `<div class="chips" role="group" aria-label="학생 선택">${chips}</div>
+      <div class="card empty"><div><h2>아직 성장 기록이 없습니다</h2><p class="muted small">진단을 반영할 때마다 날짜와 함께 기록이 쌓이고, 달마다 정답률과 실수 유형이 어떻게 바뀌는지 여기에 그려집니다.</p></div>
+      <div class="actions"><button class="btn" data-go="dx">시험지 올리러 가기</button></div></div>`;
+    return;
+  }
+  const cur = G[G.length - 1], prev = G.length > 1 ? G[G.length - 2] : null;
+  const dRate = prev ? Math.round((cur.rate - prev.rate) * 100) : null;
+  const topK = CK.filter(k => cur.by[k]).sort((a, b) => cur.by[b] - cur.by[a])[0];
+  const first = G[0];
+  const per = (x, k) => x.n ? x.by[k] / x.n : 0;
+  const bestDown = G.length > 1 ? CK.map(k => ({ k, d: per(cur, k) - per(first, k) })).filter(x => x.d < -0.01).sort((a, b) => a.d - b.d)[0] : null;
+  const delta = dRate == null ? '<span class="muted">지난달 기록 없음</span>'
+    : `<span class="delta ${dRate >= 0 ? 'up' : 'down'}">${dRate >= 0 ? '▲' : '▼'} ${Math.abs(dRate)}%p</span> <span class="muted">${monLabel(prev.m)} 대비</span>`;
+  $('p-grow').innerHTML = `
+    <div class="chips" role="group" aria-label="학생 선택">${chips}</div>
+    <div class="card">
+      <div><h2>${s ? esc(s) : '반 전체'} 성장 차트</h2><p class="muted small">${G.length > 1 ? `${monLabel(G[0].m)}부터 ${monLabel(cur.m)}까지 반영한 진단 ${G.reduce((a, x) => a + x.n, 0)}문항을 달마다 묶었습니다.` : `${monLabel(cur.m)}에 반영한 진단 ${cur.n}문항입니다.`}</p></div>
+      <div class="kpis grow">
+        <div class="kpi"><b class="num">${pct(cur.rate)}%</b><span>${monLabel(cur.m)} 정답률</span><span class="small">${delta}</span></div>
+        <div class="kpi"><b class="num">${cur.n}문항</b><span>${monLabel(cur.m)} 채점 · 오답 ${cur.wrong}</span></div>
+        <div class="kpi"><b>${bestDown ? D.causes[bestDown.k].name : '-'}</b><span>${bestDown ? `가장 많이 줄어든 실수 (${first.by[bestDown.k]} → ${cur.by[bestDown.k]}건)` : '줄어든 실수 (두 달 이상 기록 필요)'}</span></div>
+        <div class="kpi"><b>${topK ? D.causes[topK].name : '없음'}</b><span>${monLabel(cur.m)} 가장 많은 실수</span></div>
+      </div>
+      ${G.length > 1 ? `<p class="insight">${esc(growInsight(G))}</p>` : '<p class="small muted">한 달치 기록만 있어 변화는 다음 달부터 보입니다.</p>'}
+    </div>
+    <div class="card"><div><h2>정답률</h2><p class="muted small">달마다 채점한 문항 중 맞힌 비율입니다.</p></div><div class="chart" id="chRate"></div></div>
+    <div class="card"><div><h2>원인별 오답 수</h2><p class="muted small">막대 높이는 그 달의 오답 수, 색은 오답 원인입니다.</p></div>
+      <div class="legend chart-legend">${CK.map(k => `<span><i class="sw" style="background:var(--c${k})"></i>${D.causes[k].name}</span>`).join('')}</div>
+      <div class="chart" id="chCause"></div>
+      <details class="tbl"><summary>표로 보기</summary><div class="tablewrap"><table class="grid gtable"><thead><tr><th>달</th><th>채점</th><th>정답률</th>${CK.map(k => `<th>${D.causes[k].short}</th>`).join('')}</tr></thead>
+        <tbody>${G.map(x => `<tr><td>${monLabel(x.m)}</td><td class="num">${x.n}</td><td class="num">${pct(x.rate)}%</td>${CK.map(k => `<td class="num">${x.by[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>
+    </div>`;
+  drawGrow(G);
+}
+function drawGrow(G) {
+  const css = getComputedStyle(document.documentElement);
+  const v = n => css.getPropertyValue(n).trim();
+  const surface = v('--surface'), line = v('--line'), muted = v('--muted'), ink = v('--ink'), accent = v('--accent');
+  const mk = (el, w, h) => { el.innerHTML = ''; el.style.height = h + 'px'; return { w, h }; };
+  // 공통 말풍선 (값을 먼저, 이름은 뒤에). 글자는 textContent로만 넣는다
+  const tipOf = el => { let t = el.querySelector('.ctip'); if (!t) { t = document.createElement('div'); t.className = 'ctip'; t.hidden = true; el.appendChild(t); } return t; };
+  const showTip = (el, x, y, rows) => {
+    const t = tipOf(el); t.innerHTML = '';
+    rows.forEach(([val, lab, color]) => {
+      const r = document.createElement('div'); r.className = 'trow';
+      if (color) { const k = document.createElement('i'); k.className = 'tkey'; k.style.background = color; r.appendChild(k); }
+      const b = document.createElement('b'); b.textContent = val; r.appendChild(b);
+      const sp = document.createElement('span'); sp.textContent = lab; r.appendChild(sp);
+      t.appendChild(r);
+    });
+    t.hidden = false;
+    const W = el.clientWidth, tw = t.offsetWidth;
+    t.style.left = Math.max(0, Math.min(W - tw, x - tw / 2)) + 'px'; t.style.top = Math.max(0, y - t.offsetHeight - 10) + 'px';
+  };
+  const hideTip = el => { const t = el.querySelector('.ctip'); if (t) t.hidden = true; };
+  const NS = 'http://www.w3.org/2000/svg';
+  const E = (tag, at, parent) => { const n = document.createElementNS(NS, tag); for (const k in at) n.setAttribute(k, at[k]); if (parent) parent.appendChild(n); return n; };
+
+  // 1) 정답률: 선 하나 (범례 없음, 제목이 이름), 끝점에만 값 표시, 세로선 따라다니는 말풍선
+  const el1 = $('chRate');
+  if (el1) {
+    const W = Math.max(280, el1.clientWidth), H = 220; mk(el1, W, H);
+    const m = { l: 40, r: 48, t: 16, b: 28 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const svg = E('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '달별 정답률: ' + G.map(x => `${monLabel(x.m)} ${pct(x.rate)}%`).join(', ') }, el1);
+    const X = i => m.l + (G.length === 1 ? iw / 2 : i * iw / (G.length - 1));
+    const Y = r => m.t + ih * (1 - r);
+    [0, 0.25, 0.5, 0.75, 1].forEach(r => {
+      E('line', { x1: m.l, x2: W - m.r, y1: Y(r), y2: Y(r), stroke: line, 'stroke-width': 1 }, svg);
+      const tx = E('text', { x: m.l - 8, y: Y(r) + 4, 'text-anchor': 'end', fill: muted, 'font-size': 11 }, svg); tx.textContent = `${r * 100}%`;
+    });
+    G.forEach((x, i) => { const tx = E('text', { x: X(i), y: H - 8, 'text-anchor': 'middle', fill: muted, 'font-size': 11 }, svg); tx.textContent = monLabel(x.m); });
+    if (G.length > 1) {
+      E('path', { d: `M${G.map((x, i) => `${X(i)},${Y(x.rate)}`).join(' L')} L${X(G.length - 1)},${Y(0)} L${X(0)},${Y(0)} Z`, fill: accent, 'fill-opacity': 0.08 }, svg);
+      E('polyline', { points: G.map((x, i) => `${X(i)},${Y(x.rate)}`).join(' '), fill: 'none', stroke: accent, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+    }
+    const cross = E('line', { y1: m.t, y2: m.t + ih, stroke: muted, 'stroke-width': 1, visibility: 'hidden' }, svg);
+    G.forEach((x, i) => E('circle', { cx: X(i), cy: Y(x.rate), r: 4.5, fill: accent, stroke: surface, 'stroke-width': 2 }, svg));
+    const last = G[G.length - 1];
+    const lt = E('text', { x: X(G.length - 1) + 10, y: Y(last.rate) + 4, fill: ink, 'font-size': 12, 'font-weight': 700 }, svg); lt.textContent = `${pct(last.rate)}%`;
+    const at = i => { const x = G[i]; cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
+      showTip(el1, X(i), Y(x.rate), [[`${pct(x.rate)}%`, `${monLabel(x.m)} 정답률`, accent], [`${x.ok} / ${x.n}`, '맞힌 문항']]); };
+    const hit = E('rect', { x: m.l - 10, y: m.t, width: iw + 20, height: ih, fill: 'transparent', tabindex: 0, 'aria-label': '정답률 차트, 좌우 화살표로 달 이동' }, svg);
+    let fi = G.length - 1;
+    const near = e => { const r = svg.getBoundingClientRect(); const px = e.clientX - r.left; let bi = 0, bd = 1e9; G.forEach((x, i) => { const d = Math.abs(X(i) - px); if (d < bd) { bd = d; bi = i; } }); fi = bi; at(bi); };
+    hit.addEventListener('pointermove', near); hit.addEventListener('pointerdown', near);   // 휴대폰은 눌러서 보기
+    hit.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(el1); });
+    hit.addEventListener('focus', () => at(fi));
+    hit.addEventListener('blur', () => { cross.setAttribute('visibility', 'hidden'); hideTip(el1); });
+    hit.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); fi = Math.max(0, Math.min(G.length - 1, fi + (e.key === 'ArrowRight' ? 1 : -1))); at(fi); } });
+  }
+
+  // 2) 원인별 오답 수: 쌓은 막대 (24px 이하, 조각 사이 2px 틈, 맨 위만 둥글게), 막대 위에 합계
+  const el2 = $('chCause');
+  if (el2) {
+    const W = Math.max(280, el2.clientWidth), H = 230; mk(el2, W, H);
+    const m = { l: 36, r: 12, t: 22, b: 28 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const max = Math.max(1, ...G.map(x => x.wrong));
+    const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : Math.ceil(max / 5 / 10) * 10;
+    const top = Math.ceil(max / step) * step;
+    const svg = E('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '달별 원인별 오답 수' }, el2);
+    const Y = n => m.t + ih * (1 - n / top);
+    for (let n = 0; n <= top; n += step) {
+      E('line', { x1: m.l, x2: W - m.r, y1: Y(n), y2: Y(n), stroke: line, 'stroke-width': 1 }, svg);
+      const tx = E('text', { x: m.l - 8, y: Y(n) + 4, 'text-anchor': 'end', fill: muted, 'font-size': 11 }, svg); tx.textContent = n;
+    }
+    const slot = iw / G.length, bw = Math.min(24, slot * 0.5);
+    G.forEach((x, i) => {
+      const cx = m.l + slot * (i + 0.5);
+      const tx = E('text', { x: cx, y: H - 8, 'text-anchor': 'middle', fill: muted, 'font-size': 11 }, svg); tx.textContent = monLabel(x.m);
+      let y0 = Y(0);
+      const segs = CK.filter(k => x.by[k] > 0);
+      segs.forEach((k, j) => {
+        const h = ih * x.by[k] / top;
+        const isTop = j === segs.length - 1;
+        const gap = j ? 2 : 0;                       // 아래 조각과의 틈
+        const y1 = y0 - h, hh = Math.max(1, h - gap);
+        const color = v('--c' + k);
+        let node;
+        if (isTop) {
+          const r = Math.min(4, hh / 2, bw / 2), xL = cx - bw / 2, xR = cx + bw / 2, yb = y1 + hh;
+          node = E('path', { d: `M${xL},${yb} L${xL},${y1 + r} Q${xL},${y1} ${xL + r},${y1} L${xR - r},${y1} Q${xR},${y1} ${xR},${y1 + r} L${xR},${yb} Z`, fill: color }, svg);
+        } else node = E('rect', { x: cx - bw / 2, y: y1, width: bw, height: hh, fill: color }, svg);
+        node.setAttribute('tabindex', 0); node.setAttribute('class', 'seg');
+        node.setAttribute('aria-label', `${monLabel(x.m)} ${D.causes[k].name} ${x.by[k]}건`);
+        const show = () => showTip(el2, cx, y1, [[`${x.by[k]}건`, `${monLabel(x.m)} ${D.causes[k].name}`, color], [`${x.wrong}건`, '그달 오답 합계']]);
+        node.addEventListener('pointerenter', show); node.addEventListener('pointerdown', show); node.addEventListener('focus', show);
+        node.addEventListener('pointerleave', () => hideTip(el2)); node.addEventListener('blur', () => hideTip(el2));
+        y0 = y1;
+      });
+      const tt = E('text', { x: cx, y: Y(x.wrong) - 6, 'text-anchor': 'middle', fill: ink, 'font-size': 11, 'font-weight': 700 }, svg); tt.textContent = x.wrong;
+    });
+  }
+}
+let growTimer = null;
+window.addEventListener('resize', () => { if (ui.tab !== 'grow' || !S) return; clearTimeout(growTimer); growTimer = setTimeout(() => drawGrow(growth(ui.growS)), 150); });
+
 // ---------- 진단서 확인 ----------
 function renderChk() {
   if (!allQs().length) {
@@ -1166,6 +1371,7 @@ function saveGroupDlg() {
   const ren = x => map[x] || x;
   S.recs = S.recs.filter(r => !removed.includes(r.s)).map(r => ({ ...r, s: ren(r.s) }));
   S.session = S.session.filter(x => !removed.includes(x.s)).map(x => ({ ...x, s: ren(x.s) }));
+  S.log = (S.log || []).filter(x => !removed.includes(x.s)).map(x => ({ ...x, s: ren(x.s) }));
   const graded = {}; e.rows.forEach(r => { graded[r.name.trim()] = r.orig ? (S.graded[r.orig] || []) : []; });
   S.graded = graded; S.students = e.rows.map(r => r.name.trim()); S.name = name;
   ui.queue.forEach(it => { if (!it.saved && map[it.s]) it.s = map[it.s]; });
@@ -1194,7 +1400,7 @@ function show(tab) {
   const onboard = !S || ui.onboard;
   if (!onboard) ui.tab = tab;
   $('tabs').hidden = onboard; $('p-new').hidden = !onboard;
-  for (const t of ['dx', 'brief', 'stu', 'chk']) {
+  for (const t of ['dx', 'brief', 'stu', 'grow', 'chk']) {
     $('p-' + t).hidden = onboard || t !== ui.tab; $('t-' + t).setAttribute('aria-selected', String(t === ui.tab));
   }
   render();
@@ -1204,7 +1410,7 @@ function show(tab) {
 function render() {
   updateCounts();
   if (!S || ui.onboard) { renderNew(); return; }
-  if (ui.tab === 'dx') renderDx(); else if (ui.tab === 'brief') renderBrief(); else if (ui.tab === 'stu') renderStu(); else renderChk();
+  if (ui.tab === 'dx') renderDx(); else if (ui.tab === 'brief') renderBrief(); else if (ui.tab === 'stu') renderStu(); else if (ui.tab === 'grow') renderGrow(); else renderChk();
 }
 let toastTimer = null;
 function toast(msg, actions) {
@@ -1257,6 +1463,7 @@ document.addEventListener('click', e => {
   if (t.dataset.go) { show(t.dataset.go); return; }
   if (t.dataset.goStu) { ui.stu = t.dataset.goStu; show('stu'); return; }
   if (t.dataset.stu) { ui.stu = t.dataset.stu; render(); return; }
+  if (t.dataset.grow !== undefined) { ui.growS = t.dataset.grow || null; render(); return; }
   if (t.dataset.filter) { ui.showAll = t.dataset.filter === 'all'; render(); return; }
   if (t.dataset.ok !== undefined) { const r = recById(t.dataset.ok); if (r) { r.confirmed = true; save(); render(); } return; }
   const act = t.dataset.act;
@@ -1333,7 +1540,7 @@ document.addEventListener('paste', e => {
   if (fs.length) takeFiles(fs);
 });
 
-const t0 = lsGet(STORE + '.tab'); if (t0 && ['dx', 'brief', 'stu', 'chk'].includes(t0)) ui.tab = t0;
+const t0 = lsGet(STORE + '.tab'); if (t0 && ['dx', 'brief', 'stu', 'grow', 'chk'].includes(t0)) ui.tab = t0;
 if (S) { ui.stu = S.students[0]; ui.dx.s = S.students[0]; }
 show(ui.tab);
 checkAI();

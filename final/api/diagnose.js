@@ -47,7 +47,7 @@ const TOOL = {
       correct_line: { type: 'string', description: '처음 틀린 줄이 원래 어떻게 되어야 했는지 (정답이면 빈 문자열)' },
       confidence: { type: 'number', minimum: 0, maximum: 1 },
       legibility: { type: 'string', enum: ['good', 'partial', 'poor'] },
-      teacher_note: { type: 'string', description: '다음 수업에서 이 학생에게 짚어 줄 지도 포인트 한 문장' },
+      teacher_note: { type: 'string', description: '이 학생에게 짚어 줄 지도 포인트 한 문장' },
       question_found: { type: 'boolean', description: '문항 번호로 요청했을 때 사진에서 그 문항을 찾았는지 (문제를 직접 준 경우 true)' },
       problem_text: { type: 'string', description: '문항 번호로 요청했을 때 사진에서 읽은 문제 (보기 포함). 문제를 직접 준 경우 빈 문자열' },
       correct_answer: { type: 'string', description: '정답 (주어진 정답 또는 직접 푼 답)' },

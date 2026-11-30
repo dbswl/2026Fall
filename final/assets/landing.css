@@ -93,3 +93,6 @@ body.landing{padding:0;font-size:16px;line-height:1.7}
 .lfoot{padding:24px 0;font-size:.82rem;color:var(--muted)}
 .lfoot .in{display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:space-between}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .final{background:#1d3157}}
+
+/* 한국어 줄바꿈: 낱말 중간에서 끊지 않기 */
+body.landing{word-break:keep-all;overflow-wrap:break-word}

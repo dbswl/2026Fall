@@ -918,11 +918,11 @@ function renderBrief() {
   const watch = scored.filter(x => x.score <= 50).sort((a, b) => a.score - b.score);
   const orderHtml = order.map(o => {
     const share = o.n ? o.by[o.top[0]] / o.n : 0;
-    const mode = share >= 0.6 ? `<b>반 전체 설명</b> 대부분 ${topNames(o.top)}(${o.by[o.top[0]]}/${o.n}명)` : `<b>원인이 갈림</b> ${CK.filter(k => o.by[k] > 0).map(k => D.causes[k].short + ' ' + o.by[k]).join(', ')} → 학생별로 다르게 지도`;
+    const mode = share >= 0.6 ? `<b>반 전체 지도</b> 대부분 ${topNames(o.top)}(${o.by[o.top[0]]}/${o.n}명)` : `<b>원인이 갈림</b> ${CK.filter(k => o.by[k] > 0).map(k => D.causes[k].short + ' ' + o.by[k]).join(', ')} → 학생별로 다르게 지도`;
     return `<li><div><b>${qPre(o.q)}${esc(o.q.topic)}</b> <span class="muted num">${o.n}/${o.takers}명 오답 (${pct(o.rate)}%)</span>
       <div class="small muted">${unitLabel(o.q)}</div>
       <div class="small">${mode}</div>
-      ${o.q.hint ? `<div class="small"><b>설명 포인트</b> ${esc(o.q.hint)}</div>` : ''}</div></li>`;
+      ${o.q.hint ? `<div class="small"><b>지도 포인트</b> ${esc(o.q.hint)}</div>` : ''}</div></li>`;
   }).join('');
   const causeBar = CK.filter(k => by[k] > 0).map(k => `<div class="${k}" style="flex:${by[k]}" title="${D.causes[k].name} ${by[k]}건">${by[k]}</div>`).join('');
   const legend = CK.map(k => `<span>${causeTag(k)} ${D.causes[k].name} <b class="num">${by[k]}건 (${total ? pct(by[k] / total) : 0}%)</b></span>`).join('');
@@ -943,7 +943,7 @@ function renderBrief() {
     </div>
     ${renderVersus()}
     <div class="cols">
-      <div class="card"><div><h2>다음 수업 설명 순서</h2><p class="muted small">오답률이 높은 문항 순서입니다.</p></div><ol class="order">${orderHtml || '<li><div class="muted">아직 오답이 없습니다.</div></li>'}</ol></div>
+      <div class="card"><div><h2>먼저 짚어 줄 문항</h2><p class="muted small">오답률이 높은 문항부터 보여 줍니다.</p></div><ol class="order">${orderHtml || '<li><div class="muted">아직 오답이 없습니다.</div></li>'}</ol></div>
       <div class="card"><div><h2>주의가 필요한 학생</h2><p class="muted small">점수가 50점 이하인 학생입니다.</p></div><div class="watch">${watchHtml || "<p class='muted'>해당 학생이 없습니다.</p>"}</div></div>
     </div>
     <div class="card">

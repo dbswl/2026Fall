@@ -260,3 +260,25 @@ details.opt summary{cursor:pointer;color:var(--muted)} details.opt[open]{display
 .pager .pg:hover{border-color:var(--accent)}
 .done-card{border-color:var(--ok)} .done-card h2{color:var(--ok)}
 .qwho{font-size:.88rem}
+/* 처방전 공유 */
+dialog.share{max-width:min(560px,96vw)}
+.shlist{margin:6px 0 10px;padding-left:18px;color:var(--muted)} .shlist li{margin:2px 0}
+dialog.share textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);resize:vertical}
+#shLink{width:100%;font-size:.8rem;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--muted);margin-top:8px}
+/* 공유받은 처방전 페이지 */
+.rxwrap{max-width:760px}
+.rxpage header.rxhead{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:10px;padding:6px 0 14px;text-align:left}
+.rxhead .btn{padding:6px 12px;font-size:.85rem}
+.rxpage main{display:flex;flex-direction:column;gap:14px}
+.rxsum h1{font-size:1.35rem;margin:0 0 2px}
+.rxmsg{border-left:3px solid var(--accent);padding:8px 12px;background:var(--soft);border-radius:0 8px 8px 0;font-size:.92rem}
+.rxitem{display:flex;flex-direction:column;gap:10px}
+.rxq{display:flex;align-items:center;gap:10px} .rxq>div{flex:1;min-width:0}
+.rxno{flex:none;font-weight:700;font-size:.85rem;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:3px 10px}
+.rxitem .prob{font-size:.92rem;background:var(--soft);border-radius:8px;padding:10px 12px;white-space:normal}
+.rxwhy,.rxfix{font-size:.92rem} .rxfix b{color:var(--ok)} .rxwhy b{color:var(--wrong)}
+@media print{
+  .rxpage #printBtn{display:none!important}
+  .rxpage .card{border:1px solid #ccc;padding:12px;break-inside:avoid}
+  .rxpage .foot{display:block!important}
+}

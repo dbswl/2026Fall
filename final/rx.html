@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오답 처방전 · 한 줄 진단</title>
+<meta name="description" content="선생님이 보낸 오답 처방전입니다. 처음 틀린 줄과 이유, 연습 문제를 확인하세요.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Nanum+Pen+Script&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="rxpage">
+<div class="wrap rxwrap">
+  <header class="rxhead">
+    <a class="brand" href="index.html"><span class="mark">∿</span><b>한 줄 진단</b></a>
+    <button class="btn ghost" id="printBtn" type="button" hidden>인쇄 · PDF로 저장</button>
+  </header>
+  <main id="rx" aria-live="polite"><div class="card"><p class="muted">처방전을 여는 중입니다…</p></div></main>
+  <footer class="foot small muted">이 처방전은 링크 안에만 담겨 있고 서버에 저장되지 않습니다. 링크를 가진 사람만 볼 수 있으니 필요한 사람에게만 보내 주세요.</footer>
+</div>
+<script src="assets/rxcodec.js"></script>
+<script src="assets/rx.js"></script>
+</body>
+</html>

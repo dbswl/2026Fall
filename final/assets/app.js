@@ -903,11 +903,74 @@ function renderStu() {
     <div class="card">
       <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center">
         <div><h2>${esc(s)} 오답 처방전</h2><p class="muted small num">${esc(S.name)} · ${scoreTxt} · 오답 ${st.rs.length}문항${st.rs.length ? ' · ' + CK.filter(k => st.by[k] > 0).map(k => D.causes[k].short + ' ' + st.by[k]).join(', ') : ''}</p></div>
-        ${st.rs.length ? '<button class="btn ghost" data-act="print">인쇄하기</button>' : ''}
+        ${st.rs.length ? '<div class="actions"><button class="btn" data-act="share">공유하기</button><button class="btn ghost" data-act="print">인쇄하기</button></div>' : ''}
       </div>
       ${st.rs.length ? `<div class="note"><b>가장 먼저 고칠 것</b><br>${focus}. ${st.top.map(k => D.causes[k].tip).join(' ')}</div>
       <div style="display:flex;flex-direction:column;gap:12px">${items}</div>` : st.graded ? `<p>틀린 문항이 없습니다.</p>` : `<p class="muted">아직 진단한 시험지가 없습니다.</p>`}
     </div>`;
+}
+
+// ---------- 처방전 공유 ----------
+// 처방전 내용을 링크 안에 담아 보낸다 (서버에 저장하지 않음). 풀이 사진과 점수는 담지 않는다.
+const cut = (v, n) => { const t = String(v == null ? '' : v).trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+function rxPayload(s, hide, msg) {
+  const st = sStat(s);
+  const d = new Date();
+  const it = [...st.rs].sort((a, b) => String(a.q).localeCompare(String(b.q), undefined, { numeric: true })).map(r => {
+    const q = qOf(r.q) || { id: r.q, topic: '', text: '', ans: '-', unit: 0 };
+    const sim = r.sim || q.sim || {};
+    let prob = plain(q.text || ''); if (/번 문항$/.test(prob)) prob = '';
+    return { q: q.unit ? q.id + '번' : q.sheet ? q.no + '번' : '', tp: cut(q.topic, 40), x: q.sheet ? cut(q.exam, 30) : '',
+      p: cut(prob, 400), g: cut(r.given, 40), a: cut(q.ans, 40), w: (r.work || []).slice(0, 12).map(l => cut(l, 80)),
+      e: r.err == null ? -1 : r.err, s: r.stop ? 1 : 0, f: cut(r.fix, 80), k: r.cause, y: cut(r.why, 200),
+      sp: cut(plain(sim.text || ''), 300), sa: cut(sim.ans, 60) };
+  });
+  return { v: 1, n: hide ? '' : s, d: `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, m: cut(msg, 300), it };
+}
+async function rxLink() {
+  const sh = ui.share;
+  const code = await RxCodec.encode(rxPayload(sh.s, sh.hide, sh.msg));
+  return new URL('rx.html', location.href).href.split('#')[0] + '#' + code;
+}
+function openShare() {
+  const s = ui.stu; const n = sStat(s).rs.length; if (!n || !window.RxCodec) return;
+  let dlg = $('shareDlg');
+  if (!dlg) {
+    dlg = document.createElement('dialog'); dlg.id = 'shareDlg'; dlg.className = 'redact share'; document.body.appendChild(dlg);
+    dlg.addEventListener('input', e => {
+      if (e.target.id === 'shMsg') { ui.share.msg = e.target.value; ui.share.url = ''; }
+    });
+    dlg.addEventListener('change', e => { if (e.target.id === 'shHide') { ui.share.hide = e.target.checked; ui.share.url = ''; } });
+    dlg.addEventListener('click', async e => {
+      const b = e.target.closest('[data-sh]'); if (!b) return;
+      const k = b.dataset.sh;
+      if (k === 'close') { dlg.close(); return; }
+      const url = ui.share.url || (ui.share.url = await rxLink());
+      const box = $('shLink'); box.value = url; box.hidden = false;
+      if (k === 'open') { window.open(url, '_blank', 'noopener'); return; }
+      if (k === 'send' && navigator.share) {
+        try { await navigator.share({ title: `${ui.share.hide ? '' : ui.share.s + ' '}오답 처방전`, text: '선생님이 보낸 오답 처방전입니다.', url }); } catch (err) { }
+        return;
+      }
+      let copied = false;
+      try { await navigator.clipboard.writeText(url); copied = true; } catch (err) { }
+      if (!copied) { box.focus(); box.select(); try { copied = document.execCommand('copy'); } catch (err) { } }
+      $('shDone').textContent = copied ? '링크를 복사했어요. 메신저에 붙여 넣어 보내세요.' : '아래 링크를 길게 눌러 복사해 주세요.';
+    });
+  }
+  ui.share = { s, hide: false, msg: '', url: '' };
+  dlg.innerHTML = `<div class="rhead"><h2>${esc(s)} 오답 처방전 공유</h2>
+      <p class="small muted">링크를 받은 사람은 로그인 없이 처방전을 볼 수 있어요. 처방전은 링크 안에만 담기고 저장되지 않아요.</p></div>
+    <ul class="shlist small"><li>틀린 문항 ${n}개의 문제, 풀이, 처음 틀린 줄, 이유, 연습 문제가 담겨요.</li><li>풀이 사진과 점수는 담기지 않아요.</li></ul>
+    <label class="toggle"><input type="checkbox" id="shHide"><span>이름 대신 '학생'으로 표시</span></label>
+    <div class="field"><label for="shMsg">선생님 한마디 <span class="muted">(선택)</span></label>
+      <textarea id="shMsg" rows="2" maxlength="300" placeholder="예: 계산 실수만 줄이면 금방 올라요. 연습 문제 꼭 풀어 오기!"></textarea></div>
+    <input type="text" id="shLink" readonly hidden aria-label="공유 링크" onfocus="this.select()">
+    <p class="small" id="shDone" role="status"></p>
+    <div class="actions"><button class="btn ghost" data-sh="close" type="button">닫기</button><span style="flex:1"></span>
+      <button class="btn ghost" data-sh="open" type="button">미리 보기</button>
+      ${navigator.share ? '<button class="btn ghost" data-sh="copy" type="button">링크 복사</button><button class="btn ok" data-sh="send" type="button">보내기</button>' : '<button class="btn ok" data-sh="copy" type="button">링크 복사</button>'}</div>`;
+  dlg.showModal();
 }
 
 // ---------- 진단서 확인 ----------
@@ -1138,6 +1201,7 @@ document.addEventListener('click', e => {
   if (act === 'clearq') { ui.queue = []; ui.sel = null; renderDx(); return; }
   if (act === 'code') { submitCode($('code').value); return; }
   if (act === 'print') { window.print(); return; }
+  if (act === 'share') { openShare(); return; }
   if (t.dataset.rec !== undefined) {
     const r = recById(t.dataset.rec);
     if (r && !ui.showAll && !(r.conf < LOW && !r.confirmed)) { ui.showAll = true; render(); }

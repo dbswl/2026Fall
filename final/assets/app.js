@@ -710,7 +710,7 @@ function renderDxForm() {
   const opened = sh.exam || sh.ans || sh.nos || ui.keyManual;
   const keyN = Object.keys(parseKey(sh.ans, [])).length;
   $('dxForm').innerHTML = `
-    <div><h2>시험지 진단</h2><p class="muted small">채점한 시험지를 쪽마다 찍어 올리면, 문항을 찾아 문제 유형을 판단하고 틀린 문항의 풀이를 진단합니다.</p></div>
+    <div><h2>시험지 진단</h2><p class="muted small">학생이 푼 시험지나 숙제를 찍어 올리면, 문항을 찾아 채점하고 틀린 문항의 풀이를 진단합니다.</p></div>
     ${codeBox()}
     <div class="field"><label for="ssel"><span class="stepno">1</span>학생</label>
       <select id="ssel">${sOpts}</select>

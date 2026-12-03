@@ -698,8 +698,7 @@ function renderDx() {
 function codeBox() {
   if (!(ui.ai && ui.needCode && !ui.codeOk)) return '';
   return `<div class="field codebox"><label for="code">체험 코드</label>
-    <div style="display:flex;gap:6px"><input type="text" id="code" placeholder="실제 AI 진단용 코드" value="${esc(ui.code)}" autocomplete="off"><button class="btn ghost" data-act="code" type="button">확인</button></div>
-    <span class="privacy">체험 코드는 발표·시연 때 안내합니다.</span></div>`;
+    <div style="display:flex;gap:6px"><input type="text" id="code" placeholder="실제 AI 진단용 코드" value="${esc(ui.code)}" autocomplete="off"><button class="btn ghost" data-act="code" type="button">확인</button></div></div>`;
 }
 function renderDxForm() {
   const sh = ui.dx.sheet;

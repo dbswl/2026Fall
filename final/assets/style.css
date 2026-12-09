@@ -219,6 +219,7 @@ dialog.zoom img{max-width:96vw;max-height:90vh;display:block;border-radius:8px}
 .qst.run{color:var(--accent);border-color:var(--accent)} .qst.ok{color:var(--ok);border-color:var(--ok)} .qst.bad{color:var(--wrong);border-color:currentColor}
 .qrow2 .x{border:0;background:none;color:var(--muted);font-size:1.1rem;cursor:pointer;line-height:1;padding:0}
 .bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden;border:1px solid var(--line)} .bar>div{height:100%;background:var(--accent);transition:width .3s}
+.codeon{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .codebox{padding:10px;border:1px dashed var(--accent);border-radius:10px;background:var(--soft)}
 .card.summary .res-head{align-items:center}
 

@@ -177,6 +177,12 @@ async function checkAI() {
   el.title = on ? 'Claude가 실제로 시험지를 읽고 진단합니다' : ui.ai ? '체험 코드를 넣으면 실제 AI 진단을 쓸 수 있습니다' : 'AI 키가 설정되지 않아 진단할 수 없습니다';
   if (S && !ui.onboard && ui.tab === 'dx') renderDx();
 }
+async function clearCode() {
+  ui.code = ''; ui.codeOk = false;
+  try { localStorage.removeItem(STORE + '.code'); } catch (e) { }
+  await checkAI();
+  toast('체험 코드 연결을 해제했어요.');
+}
 async function submitCode(v) {
   ui.code = v.trim(); lsSet(STORE + '.code', ui.code);
   await checkAI();
@@ -696,6 +702,9 @@ function renderDx() {
   renderDxForm(); renderDxOut(); renderSession();
 }
 function codeBox() {
+  if (ui.ai && ui.needCode && ui.codeOk) {
+    return `<div class="codeon small muted"><span>체험 코드로 연결됨</span><button class="btn ghost sm" data-act="uncode" type="button">연결 해제</button></div>`;
+  }
   if (!(ui.ai && ui.needCode && !ui.codeOk)) return '';
   return `<div class="field codebox"><label for="code">체험 코드</label>
     <div style="display:flex;gap:6px"><input type="text" id="code" placeholder="실제 AI 진단용 코드" value="${esc(ui.code)}" autocomplete="off"><button class="btn ghost" data-act="code" type="button">확인</button></div></div>`;
@@ -1630,6 +1639,7 @@ document.addEventListener('click', e => {
   if (act === 'nextsheet') { ui.queue = []; ui.sel = null; renderDx(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (act === 'clearq') { ui.queue = []; ui.sel = null; renderDx(); return; }
   if (act === 'code') { submitCode($('code').value); return; }
+  if (act === 'uncode') { clearCode(); return; }
   if (act === 'print') { printWs([ui.stu]); return; }
   if (act === 'printAll') { printWs(S.students.filter(x => sStat(x).rs.length)); return; }
   if (act === 'parentPdf') { openParent(); return; }

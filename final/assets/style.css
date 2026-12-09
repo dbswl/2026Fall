@@ -219,7 +219,10 @@ dialog.zoom img{max-width:96vw;max-height:90vh;display:block;border-radius:8px}
 .qst.run{color:var(--accent);border-color:var(--accent)} .qst.ok{color:var(--ok);border-color:var(--ok)} .qst.bad{color:var(--wrong);border-color:currentColor}
 .qrow2 .x{border:0;background:none;color:var(--muted);font-size:1.1rem;cursor:pointer;line-height:1;padding:0}
 .bar{height:8px;border-radius:999px;background:var(--soft);overflow:hidden;border:1px solid var(--line)} .bar>div{height:100%;background:var(--accent);transition:width .3s}
-.codeon{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.statuswrap{position:relative;display:inline-block}
+.statusmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;padding:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 6px 18px rgba(0,0,0,.25);white-space:nowrap}
+.statusmenu[hidden]{display:none}
+button.status{font-family:inherit}
 .codebox{padding:10px;border:1px dashed var(--accent);border-radius:10px;background:var(--soft)}
 .card.summary .res-head{align-items:center}
 

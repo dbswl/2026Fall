@@ -174,6 +174,9 @@ async function checkAI() {
   const on = aiOn();
   el.className = 'status ' + (on ? 'on' : 'demo');
   el.textContent = on ? (ui.needCode ? '체험 코드 연결됨' : 'AI 연결됨') : (ui.ai && ui.needCode ? '체험 코드 필요' : '데모 모드');
+  const menu = $('aiMenu'); const canOff = on && ui.needCode;
+  el.style.cursor = canOff ? 'pointer' : 'default'; el.disabled = !canOff;
+  if (!canOff) { menu.hidden = true; el.setAttribute('aria-expanded', 'false'); }
   el.title = on ? 'Claude가 실제로 시험지를 읽고 진단합니다' : ui.ai ? '체험 코드를 넣으면 실제 AI 진단을 쓸 수 있습니다' : 'AI 키가 설정되지 않아 진단할 수 없습니다';
   if (S && !ui.onboard && ui.tab === 'dx') renderDx();
 }
@@ -181,6 +184,7 @@ async function clearCode() {
   ui.code = ''; ui.codeOk = false;
   try { localStorage.removeItem(STORE + '.code'); } catch (e) { }
   await checkAI();
+  { const m = $('aiMenu'); if (m) m.hidden = true; }
   toast('체험 코드 연결을 해제했어요.');
 }
 async function submitCode(v) {
@@ -702,9 +706,6 @@ function renderDx() {
   renderDxForm(); renderDxOut(); renderSession();
 }
 function codeBox() {
-  if (ui.ai && ui.needCode && ui.codeOk) {
-    return `<div class="codeon small muted"><span>체험 코드로 연결됨</span><button class="btn ghost sm" data-act="uncode" type="button">연결 해제</button></div>`;
-  }
   if (!(ui.ai && ui.needCode && !ui.codeOk)) return '';
   return `<div class="field codebox"><label for="code">체험 코드</label>
     <div style="display:flex;gap:6px"><input type="text" id="code" placeholder="실제 AI 진단용 코드" value="${esc(ui.code)}" autocomplete="off"><button class="btn ghost" data-act="code" type="button">확인</button></div></div>`;
@@ -1591,6 +1592,11 @@ function step(dir) {
 }
 
 document.addEventListener('click', e => {
+  { // 오른쪽 위 상태 표시를 누르면 '연결 해제' 메뉴를 열고 닫는다
+    const st = e.target.closest('#aiStatus'), mn = $('aiMenu');
+    if (st && !st.disabled) { mn.hidden = !mn.hidden; st.setAttribute('aria-expanded', String(!mn.hidden)); return; }
+    if (mn && !mn.hidden && !e.target.closest('#aiMenu')) { mn.hidden = true; $('aiStatus').setAttribute('aria-expanded', 'false'); }
+  }
   if (e.target.closest('#zoom')) { $('zoom').close(); return; }
   const zi = e.target.closest('[data-zoom-item]'); if (zi) { const it = ui.queue.find(x => x.id === zi.dataset.zoomItem); if (it) zoom(it.photo); return; }
   const zr = e.target.closest('[data-zoom]'); if (zr) { const r = recById(zr.dataset.zoom); if (r && r.photo) zoom(r.photo); return; }

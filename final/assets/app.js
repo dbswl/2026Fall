@@ -173,7 +173,7 @@ async function checkAI() {
   const el = $('aiStatus');
   const on = aiOn();
   el.className = 'status ' + (on ? 'on' : 'demo');
-  el.textContent = on ? 'AI 연결됨' : (ui.ai && ui.needCode ? '체험 코드 필요' : '데모 모드');
+  el.textContent = on ? (ui.needCode ? '체험 코드 연결됨' : 'AI 연결됨') : (ui.ai && ui.needCode ? '체험 코드 필요' : '데모 모드');
   el.title = on ? 'Claude가 실제로 시험지를 읽고 진단합니다' : ui.ai ? '체험 코드를 넣으면 실제 AI 진단을 쓸 수 있습니다' : 'AI 키가 설정되지 않아 진단할 수 없습니다';
   if (S && !ui.onboard && ui.tab === 'dx') renderDx();
 }

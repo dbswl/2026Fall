@@ -950,7 +950,6 @@ function renderBrief() {
       <div class="kpi"><b class="num">${avg.toFixed(1)}점</b><span>반 평균 (${scored.length}명)</span></div>
       <div class="kpi"><b class="num">${scores.length ? Math.max(...scores) + ' / ' + Math.min(...scores) : '-'}점</b><span>최고 / 최저</span></div>
       <div class="kpi"><b class="num">${total}건</b><span>오답 (채점 ${gradedTotal}문항 중)</span></div>
-      <div class="kpi"><b class="num">${S.recs.filter(r => r.src === 'ai' || r.src === 'demo').length}건</b><span>사진으로 진단한 오답</span></div>
     </div>
     ${renderVersus()}
     <div class="cols">
